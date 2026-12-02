@@ -1,0 +1,64 @@
+import json
+import os
+import subprocess
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+EXE = os.path.join(ROOT, "bitcheckers.exe")
+
+
+def solve(board_str, side=0, depth=6, time_ms=2000):
+    res = subprocess.run(
+        [EXE, "--solve", board_str, str(side), str(depth), str(time_ms)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return json.loads(res.stdout.strip())
+
+
+class TestBitCheckers(unittest.TestCase):
+    def test_binary_exists(self):
+        self.assertTrue(os.path.exists(EXE))
+
+    def test_mandatory_single_capture(self):
+        # Black man at sq 18 (row 4, col 5); Red man at sq 14 (row 3, col 4); sq 9 (row 2, col 3) empty
+        board = ["."] * 32
+        board[18] = "b"
+        board[14] = "r"
+        board[0] = "r"
+        out = solve("".join(board), side=0, depth=4)
+        self.assertEqual(out["src"], 18)
+        self.assertEqual(out["dst"], 9)
+        self.assertEqual(out["captured"], 1)
+
+    def test_mandatory_double_jump(self):
+        # Black man at 25 (r6,c3) jumps Red at 21 (r5,c2) -> 16 (r4,c1) -> jumps Red at 13 (r3,c2) -> 9 (r2,c3)
+        board = ["."] * 32
+        board[25] = "b"
+        board[21] = "r"
+        board[13] = "r"
+        board[0] = "r"
+        out = solve("".join(board), side=0, depth=4)
+        self.assertEqual(out["src"], 25)
+        self.assertEqual(out["dst"], 9)
+        self.assertEqual(out["captured"], 2)
+
+    def test_king_promotion_on_back_rank(self):
+        # Black man at sq 5 (row 1, col 2) steps to sq 0 (row 0, col 1) -> promotes
+        board = ["."] * 32
+        board[5] = "b"
+        board[12] = "r"
+        out = solve("".join(board), side=0, depth=4)
+        self.assertEqual(out["src"], 5)
+        self.assertEqual(out["dst"], 0)
+        self.assertTrue(out["promotes"])
+
+    def test_opening_depth_8_speed(self):
+        out = solve("rrrrrrrrrrrr........bbbbbbbbbbbb", side=0, depth=8, time_ms=3000)
+        self.assertEqual(out["depth"], 8)
+        self.assertGreater(out["nps"], 1000000)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
