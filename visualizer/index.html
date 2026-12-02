@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BitCheckers — 32-Square Bitboard Engine Analysis</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0f1114;
+      --panel: #14171b;
+      --line: #262b31;
+      --text: #d7dbe0;
+      --muted: #7d8590;
+      --accent: #4aa8d8;
+      --sq-light: #b8a98a;
+      --sq-dark: #5b6b57;
+      --piece-red: #c0453a;
+      --piece-red-ring: #8f3028;
+      --piece-black: #23262b;
+      --piece-black-ring: #3a3f46;
+      --mono: 'JetBrains Mono', monospace;
+      --sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 13px; line-height: 1.4; }
+    body { overflow: hidden; }
+    @media (max-width: 900px) { body { overflow: auto; } }
+
+    .app { display: flex; flex-direction: column; height: 100vh; background: var(--bg); }
+    @media (max-width: 900px) { .app { height: auto; min-height: 100vh; } }
+
+    /* Top Bar (40px) */
+    .topbar {
+      height: 40px;
+      min-height: 40px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 12px;
+      overflow-x: auto;
+    }
+    .brand { display: flex; align-items: baseline; gap: 8px; margin-right: 10px; white-space: nowrap; }
+    .wordmark { font-family: var(--mono); font-size: 14px; font-weight: 600; color: var(--text); letter-spacing: -0.02em; }
+    .descriptor { font-size: 12px; color: var(--muted); }
+    .sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; flex-shrink: 0; }
+
+    button, select, textarea {
+      font-family: var(--sans);
+      font-size: 12px;
+      color: var(--text);
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      padding: 3px 8px;
+      height: 26px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    button:hover:not(:disabled), select:hover { border-color: var(--muted); }
+    button:disabled { opacity: 0.4; cursor: default; }
+    button:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .btn-accent { border-color: var(--accent); color: var(--accent); }
+    .status-text {
+      margin-left: auto;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .status-text.is-alert { color: var(--accent); }
+
+    /* 3-Region Workspace */
+    .workspace {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 220px 1fr 340px;
+    }
+    .panel {
+      background: var(--panel);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow-y: auto;
+    }
+    .panel-left { border-right: 1px solid var(--line); }
+    .panel-right { border-left: 1px solid var(--line); }
+
+    .sec { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+    .sec:last-child { border-bottom: none; }
+    .sec-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 8px;
+    }
+
+    /* Left: Move list */
+    .mv-list { flex: 1; overflow-y: auto; padding: 6px 8px; font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+    .mv-row { display: grid; grid-template-columns: 28px 1fr 1fr; gap: 2px; align-items: center; margin-bottom: 2px; }
+    .mv-num { color: var(--muted); text-align: right; padding-right: 6px; font-size: 11px; }
+    .mv-btn {
+      text-align: left;
+      background: transparent;
+      border: 1px solid transparent;
+      height: 22px;
+      padding: 0 5px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text);
+    }
+    .mv-btn:hover { background: var(--bg); border-color: var(--line); }
+    .mv-btn.is-active { border-color: var(--accent); color: var(--accent); background: var(--bg); }
+    .mv-empty-msg { color: var(--muted); font-size: 12px; padding: 8px 4px; }
+    .left-tools { padding: 8px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+    .left-tools-row { display: flex; gap: 6px; }
+    .left-tools-row button { flex: 1; }
+    .load-box { display: flex; flex-direction: column; gap: 4px; }
+    .load-box textarea { height: 52px; font-family: var(--mono); font-size: 11px; padding: 4px 6px; resize: none; cursor: text; }
+
+    /* Center: Board */
+    .center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px 16px;
+      min-width: 0;
+      min-height: 0;
+      position: relative;
+    }
+    .end-banner {
+      width: 100%;
+      max-width: 560px;
+      background: var(--panel);
+      border: 1px solid var(--accent);
+      border-radius: 2px;
+      padding: 6px 10px;
+      margin-bottom: 8px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text);
+      text-align: left;
+    }
+    .cap-row {
+      width: min(74vh, calc(100vw - 620px), 560px);
+      min-width: 280px;
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      padding: 4px 18px;
+    }
+    .board-frame {
+      display: grid;
+      grid-template-columns: 16px 1fr 16px;
+      grid-template-rows: 16px 1fr 16px;
+      align-items: center;
+      justify-items: center;
+    }
+    .coords-files {
+      grid-column: 2;
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      text-align: center;
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--muted);
+    }
+    .coords-ranks {
+      height: 100%;
+      display: grid;
+      grid-template-rows: repeat(8, 1fr);
+      align-items: center;
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--muted);
+    }
+    .board-wrap {
+      grid-column: 2;
+      grid-row: 2;
+      position: relative;
+      width: min(70vh, calc(100vw - 640px), 528px);
+      height: min(70vh, calc(100vw - 640px), 528px);
+      min-width: 260px;
+      min-height: 260px;
+      border: 1px solid var(--line);
+    }
+    .board-grid {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+      width: 100%;
+      height: 100%;
+    }
+    .path-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 3;
+    }
+    .sq { position: relative; display: flex; align-items: center; justify-content: center; user-select: none; touch-action: none; }
+    .sq-light { background: var(--sq-light); }
+    .sq-dark { background: var(--sq-dark); cursor: pointer; transition: background-color 80ms ease-out; }
+    .sq-dark.is-last { background: #6d7c63; }
+    .sq-dark.is-selected { outline: 2px solid var(--accent); outline-offset: -2px; z-index: 2; }
+    .sq-dark.is-cap-req { outline: 2px solid var(--text); outline-offset: -2px; }
+    .sq-dark.is-illegal { outline: 2px solid var(--piece-red); outline-offset: -2px; }
+
+    .sq-num {
+      position: absolute;
+      top: 2px;
+      left: 3px;
+      font-family: var(--mono);
+      font-size: 9px;
+      color: var(--text);
+      opacity: 0.35;
+      line-height: 1;
+      pointer-events: none;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .piece {
+      width: 74%;
+      height: 74%;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      z-index: 2;
+      transition: transform 120ms ease-out;
+      pointer-events: none;
+    }
+    .piece-b { background: var(--piece-black); border: 1.5px solid var(--piece-black-ring); color: var(--text); }
+    .piece-r { background: var(--piece-red); border: 1.5px solid var(--piece-red-ring); color: var(--text); }
+    .piece-k::before {
+      content: '';
+      position: absolute;
+      inset: 4px;
+      border-radius: 50%;
+      border: 1px solid rgba(215, 219, 224, 0.55);
+      pointer-events: none;
+    }
+    .king-svg { position: relative; z-index: 1; }
+
+    .hint-dot {
+      width: 24%;
+      height: 24%;
+      border-radius: 50%;
+      background: var(--accent);
+      opacity: 0.85;
+      pointer-events: none;
+      z-index: 2;
+    }
+    .hint-ring {
+      width: 76%;
+      height: 76%;
+      border-radius: 50%;
+      border: 2px solid var(--accent);
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    /* Right: Analysis */
+    .eval-row { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; margin-bottom: 4px; }
+    .eval-track { width: 100%; height: 6px; background: var(--piece-red); border: 1px solid var(--line); }
+    .eval-fill { height: 100%; width: 50%; background: var(--accent); transition: width 120ms ease-out; }
+
+    .search-table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 11px; font-variant-numeric: tabular-nums; }
+    .search-table th { text-align: right; color: var(--muted); font-weight: 500; padding: 3px 4px; border-bottom: 1px solid var(--line); }
+    .search-table th:first-child, .search-table th:last-child { text-align: left; }
+    .search-table td { text-align: right; padding: 3px 4px; border-bottom: 1px solid var(--line); }
+    .search-table td:first-child { text-align: left; }
+    .search-table td.pv-cell { text-align: left; max-width: 115px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+    .search-table tr.is-latest td { font-weight: 600; color: var(--text); }
+    .search-table tr.is-latest td.pv-cell { color: var(--accent); }
+    .muted-cell { text-align: left !important; color: var(--muted); }
+
+    .tel-table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+    .tel-table td { padding: 3px 0; border-bottom: 1px solid var(--line); }
+    .tel-table td:first-child { color: var(--muted); }
+    .tel-table td:last-child { text-align: right; font-family: var(--mono); font-size: 12px; }
+    .tel-table.is-flash td:last-child { color: var(--accent); }
+
+    .spark-svg { width: 100%; height: 46px; display: block; background: var(--bg); border: 1px solid var(--line); }
+
+    .bb-group { display: flex; flex-direction: column; gap: 8px; }
+    .bb-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .bb-label { font-family: var(--mono); font-size: 11px; color: var(--muted); width: 46px; }
+    .bb-grid { display: grid; grid-template-columns: repeat(8, 10px); grid-template-rows: repeat(4, 10px); gap: 1px; }
+    .bb-bit { width: 10px; height: 10px; background: var(--bg); border: 1px solid var(--line); }
+    .bb-bit.on-b { background: var(--text); border-color: var(--text); }
+    .bb-bit.on-r { background: var(--piece-red); border-color: var(--piece-red); }
+    .bb-bit.on-k { background: var(--accent); border-color: var(--accent); }
+    .bb-hex { font-family: var(--mono); font-size: 11px; color: var(--text); font-variant-numeric: tabular-nums; }
+
+    /* Shortcut sheet */
+    .shortcut-sheet {
+      position: fixed;
+      top: 48px;
+      right: 12px;
+      width: 240px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      padding: 10px 12px;
+      z-index: 20;
+      font-size: 12px;
+    }
+    .shortcut-row { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px solid var(--line); }
+    .shortcut-row:last-child { border-bottom: none; }
+    .shortcut-key { font-family: var(--mono); color: var(--accent); }
+
+    /* Drag ghost */
+    .drag-ghost {
+      position: fixed;
+      width: 44px;
+      height: 44px;
+      pointer-events: none;
+      z-index: 50;
+      transform: translate(-50%, -50%);
+    }
+
+    /* Responsive <900px */
+    .mob-tabs { display: none; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--panel); }
+    .mob-tabs button { flex: 1; height: 32px; border: none; border-right: 1px solid var(--line); border-radius: 0; background: var(--panel); }
+    .mob-tabs button:last-child { border-right: none; }
+    .mob-tabs button.is-active { color: var(--accent); background: var(--bg); }
+
+    @media (max-width: 900px) {
+      .workspace { grid-template-columns: 1fr; grid-template-rows: auto auto auto; }
+      .center { order: 1; padding: 10px; }
+      .mob-tabs { display: flex; order: 2; }
+      .panel-left, .panel-right { order: 3; border: none; display: none; max-height: 360px; }
+      .panel-left.mob-active, .panel-right.mob-active { display: flex; }
+      .mob-hide { display: none; }
+      .board-wrap { width: min(86vw, 420px); height: min(86vw, 420px); }
+      .cap-row { width: min(86vw, 420px); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .sq-dark, .piece, .eval-fill { transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="wordmark">BitCheckers</span>
+        <span class="descriptor">32-sq bitboard PVS + Zobrist TT</span>
+      </div>
+      <div class="sep"></div>
+      <button type="button" id="btn-new">New Game</button>
+      <button type="button" id="btn-undo">Undo</button>
+      <button type="button" id="btn-flip">Flip</button>
+      <button type="button" id="btn-side">Side: Black</button>
+      <select id="depth-select" aria-label="Max search depth">
+        <option value="3">Depth 3</option>
+        <option value="4">Depth 4</option>
+        <option value="5">Depth 5</option>
+        <option value="6" selected>Depth 6</option>
+        <option value="7">Depth 7</option>
+        <option value="8">Depth 8</option>
+      </select>
+      <select id="time-select" aria-label="Think time limit">
+        <option value="500">0.5s</option>
+        <option value="1500" selected>1.5s</option>
+        <option value="3000">3.0s</option>
+        <option value="5000">5.0s</option>
+        <option value="0">No limit</option>
+      </select>
+      <button type="button" id="btn-stop" disabled>Stop</button>
+      <button type="button" id="btn-help" aria-label="Keyboard shortcuts">?</button>
+      <div class="status-text" id="status-text">Black to move</div>
+    </header>
+
+    <div class="workspace">
+      <!-- LEFT: Move List -->
+      <aside class="panel panel-left" id="panel-left">
+        <div class="sec" style="padding: 8px 10px; display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;">Moves (1-32)</span>
+          <button type="button" id="btn-resume" class="btn-accent" hidden>Resume</button>
+        </div>
+        <div class="mv-list" id="mv-list"></div>
+        <div class="left-tools">
+          <div class="left-tools-row">
+            <button type="button" id="btn-copy-fen">Copy PDN/FEN</button>
+            <button type="button" id="btn-toggle-load">Load position</button>
+          </div>
+          <div class="load-box" id="load-box-wrap" hidden>
+            <textarea id="load-input" placeholder="B:W1,2,3...:B21,22... or 32-char"></textarea>
+            <button type="button" id="btn-apply-load">Apply</button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- MOBILE TABS -->
+      <div class="mob-tabs">
+        <button type="button" class="mob-tab-btn is-active" data-tab="moves">Moves</button>
+        <button type="button" class="mob-tab-btn" data-tab="search">Search</button>
+        <button type="button" class="mob-tab-btn" data-tab="bitboards">Bitboards</button>
+      </div>
+
+      <!-- CENTER: Board -->
+      <main class="center">
+        <div class="end-banner" id="end-banner" hidden></div>
+        <div class="cap-row"><span id="cap-top">Black captured x 0</span></div>
+        <div class="board-frame">
+          <div class="coords-files" id="files-top" style="grid-row:1;"></div>
+          <div class="coords-ranks" id="ranks-left" style="grid-column:1;grid-row:2;"></div>
+          <div class="board-wrap" id="board-wrap">
+            <div class="board-grid" id="board-grid" role="grid" aria-label="Checkers board"></div>
+            <svg class="path-svg" id="path-svg" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+          </div>
+          <div class="coords-ranks" id="ranks-right" style="grid-column:3;grid-row:2;"></div>
+          <div class="coords-files" id="files-bot" style="grid-row:3;"></div>
+        </div>
+        <div class="cap-row"><span id="cap-bot">Red captured x 0</span></div>
+      </main>
+
+      <!-- RIGHT: Analysis -->
+      <aside class="panel panel-right" id="panel-right">
+        <div id="sec-search">
+          <div class="sec">
+            <div class="eval-row">
+              <span style="color:var(--muted);">Eval (Black)</span>
+              <span id="eval-label">+0.00</span>
+            </div>
+            <div class="eval-track"><div class="eval-fill" id="eval-fill"></div></div>
+          </div>
+
+          <div class="sec">
+            <div class="sec-head"><span>Iterative Deepening</span></div>
+            <table class="search-table">
+              <thead>
+                <tr><th>D</th><th>Score</th><th>Nodes</th><th>Time</th><th>PV</th></tr>
+              </thead>
+              <tbody id="search-body"></tbody>
+            </table>
+          </div>
+
+          <div class="sec">
+            <div class="sec-head"><span>Telemetry</span></div>
+            <table class="tel-table" id="tel-table">
+              <tbody>
+                <tr><td>Nodes</td><td id="tel-nodes">—</td></tr>
+                <tr><td>Throughput</td><td id="tel-nps">—</td></tr>
+                <tr><td>Time</td><td id="tel-time">—</td></tr>
+                <tr><td>TT hits</td><td id="tel-tt-hits">—</td></tr>
+                <tr><td>Beta cutoffs</td><td id="tel-cutoffs">—</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="sec">
+            <div class="sec-head"><span>Eval History</span></div>
+            <svg class="spark-svg" id="sparkline-svg" viewBox="0 0 300 46" preserveAspectRatio="none"></svg>
+          </div>
+        </div>
+
+        <div class="sec" id="sec-bitboards">
+          <div class="sec-head"><span>Bitboard Inspector (8x4)</span></div>
+          <div class="bb-group">
+            <div class="bb-row">
+              <span class="bb-label">Black</span>
+              <div class="bb-grid" id="bb-grid-b"></div>
+              <span class="bb-hex" id="bb-hex-b">0x00000000</span>
+            </div>
+            <div class="bb-row">
+              <span class="bb-label">Red</span>
+              <div class="bb-grid" id="bb-grid-r"></div>
+              <span class="bb-hex" id="bb-hex-r">0x00000000</span>
+            </div>
+            <div class="bb-row">
+              <span class="bb-label">Kings</span>
+              <div class="bb-grid" id="bb-grid-k"></div>
+              <span class="bb-hex" id="bb-hex-k">0x00000000</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <div class="shortcut-sheet" id="shortcut-sheet" hidden>
+    <div class="sec-head" style="margin-bottom:6px;"><span>Shortcuts</span></div>
+    <div class="shortcut-row"><span>Navigate moves</span><span class="shortcut-key">Left / Right</span></div>
+    <div class="shortcut-row"><span>New game</span><span class="shortcut-key">N</span></div>
+    <div class="shortcut-row"><span>Undo 2-ply</span><span class="shortcut-key">U</span></div>
+    <div class="shortcut-row"><span>Flip board</span><span class="shortcut-key">F</span></div>
+    <div class="shortcut-row"><span>Deselect</span><span class="shortcut-key">Esc</span></div>
+    <div class="shortcut-row"><span>Set depth</span><span class="shortcut-key">1-9</span></div>
+  </div>
+
+  <script type="module">
+    import { applyMove, genMoves, popcnt } from './engine/checkers.js';
+    import { INITIAL_BP, INITIAL_RP, boardToFEN, createInitialState, formatMoveNotation, parseFEN } from './state.js';
+    import { getContinuationDests, getDisplaySnapshot, initDOMCache, render } from './ui/render.js';
+
+    const dom = {
+      btnNew: document.getElementById('btn-new'),
+      btnUndo: document.getElementById('btn-undo'),
+      btnFlip: document.getElementById('btn-flip'),
+      btnSide: document.getElementById('btn-side'),
+      btnStop: document.getElementById('btn-stop'),
+      btnHelp: document.getElementById('btn-help'),
+      depthSelect: document.getElementById('depth-select'),
+      timeSelect: document.getElementById('time-select'),
+      statusText: document.getElementById('status-text'),
+      btnResume: document.getElementById('btn-resume'),
+      moveList: document.getElementById('mv-list'),
+      btnCopyFen: document.getElementById('btn-copy-fen'),
+      btnToggleLoad: document.getElementById('btn-toggle-load'),
+      loadBoxWrap: document.getElementById('load-box-wrap'),
+      loadInput: document.getElementById('load-input'),
+      btnApplyLoad: document.getElementById('btn-apply-load'),
+      endBanner: document.getElementById('end-banner'),
+      capTop: document.getElementById('cap-top'),
+      capBot: document.getElementById('cap-bot'),
+      filesTop: document.getElementById('files-top'),
+      filesBot: document.getElementById('files-bot'),
+      ranksLeft: document.getElementById('ranks-left'),
+      ranksRight: document.getElementById('ranks-right'),
+      boardWrap: document.getElementById('board-wrap'),
+      boardGrid: document.getElementById('board-grid'),
+      pathSvg: document.getElementById('path-svg'),
+      evalLabel: document.getElementById('eval-label'),
+      evalFill: document.getElementById('eval-fill'),
+      searchBody: document.getElementById('search-body'),
+      telemetryTable: document.getElementById('tel-table'),
+      telNodes: document.getElementById('tel-nodes'),
+      telNps: document.getElementById('tel-nps'),
+      telTime: document.getElementById('tel-time'),
+      telTtHits: document.getElementById('tel-tt-hits'),
+      telCutoffs: document.getElementById('tel-cutoffs'),
+      sparklineSvg: document.getElementById('sparkline-svg'),
+      bbGrid_b: document.getElementById('bb-grid-b'),
+      bbGrid_r: document.getElementById('bb-grid-r'),
+      bbGrid_k: document.getElementById('bb-grid-k'),
+      bbHex_b: document.getElementById('bb-hex-b'),
+      bbHex_r: document.getElementById('bb-hex-r'),
+      bbHex_k: document.getElementById('bb-hex-k'),
+      panelLeft: document.getElementById('panel-left'),
+      panelRight: document.getElementById('panel-right'),
+      secSearch: document.getElementById('sec-search'),
+      secBitboards: document.getElementById('sec-bitboards'),
+      mobTabBtns: document.querySelectorAll('.mob-tab-btn'),
+      shortcutSheet: document.getElementById('shortcut-sheet'),
+    };
+
+    let state = createInitialState();
+    initDOMCache(dom);
+
+    let worker = null;
+    function spawnWorker() {
+      if (worker) worker.terminate();
+      worker = new Worker('./engine/worker.js', { type: 'module' });
+      worker.onmessage = onWorkerMessage;
+    }
+    spawnWorker();
+
+    function finishSearchWithMove(bestMv, data) {
+      state.searching = false;
+      if (bestMv) {
+        const scoreCp = state.side === 0 ? data.score : -data.score;
+        commitMove(bestMv, scoreCp);
+        state.flashTelemetry = true;
+        setTimeout(() => { state.flashTelemetry = false; render(state, dom); }, 180);
+      }
+      render(state, dom);
+    }
+
+    function onWorkerMessage(e) {
+      const d = e.data;
+      if (d.id !== state.searchId) return;
+      const scoreCp = state.side === 0 ? d.score : -d.score;
+
+      if (d.type === 'depth') {
+        state.searchRows.push({
+          depth: d.depth,
+          score: scoreCp,
+          nodes: d.nodes,
+          ms: d.ms,
+          pv: d.pv || [],
+        });
+        state.latestBestMv = d.bestMv;
+        state.telemetry = {
+          nodes: d.nodes,
+          nps: d.nps,
+          ms: d.ms,
+          ttHits: d.ttHits,
+          cutoffs: d.cutoffs,
+          scoreCp,
+        };
+        render(state, dom);
+      } else if (d.type === 'done') {
+        finishSearchWithMove(d.bestMv || state.latestBestMv, d);
+      }
+    }
+
+    function startEngineSearch() {
+      if (state.gameOverText) return;
+      state.searching = true;
+      state.searchId++;
+      state.searchRows = [];
+      state.latestBestMv = null;
+      render(state, dom);
+      worker.postMessage({
+        id: state.searchId,
+        bp: state.bp,
+        rp: state.rp,
+        kings: state.kings,
+        side: state.side,
+        maxDepth: state.depth,
+        thinkTimeMs: state.thinkTimeMs,
+      });
+    }
+
+    function checkGameOver(bp, rp, side) {
+      if (bp === 0) return 'Red wins: Black has no pieces';
+      if (rp === 0) return 'Black wins: Red has no pieces';
+      if (genMoves(bp, rp, state.kings, side, false).length === 0) {
+        return side === 0 ? 'Red wins: no legal moves' : 'Black wins: no legal moves';
+      }
+      return '';
+    }
+
+    function commitMove(mv, scoreCp = state.telemetry.scoreCp) {
+      const [nbp, nrp, nkings] = applyMove(state.bp, state.rp, state.kings, state.side, mv);
+      state.bp = nbp;
+      state.rp = nrp;
+      state.kings = nkings;
+      state.side ^= 1;
+      state.selectedSq = -1;
+      state.multiJumpState = null;
+      state.lastMove = { src: mv.src, dst: mv.dst, path: mv.path };
+      state.evalHistory.push(scoreCp);
+      state.history.push({
+        bp: nbp,
+        rp: nrp,
+        kings: nkings,
+        side: state.side,
+        move: mv,
+        notation: formatMoveNotation(mv),
+        scoreCp,
+      });
+      state.viewPly = state.history.length - 1;
+      state.gameOverText = checkGameOver(nbp, nrp, state.side);
+      state.statusText = state.gameOverText ? state.gameOverText : (state.side === 0 ? 'Black to move' : 'Red to move');
+    }
+
+    function flashIllegal(sq) {
+      state.flashIllegalSq = sq;
+      render(state, dom);
+      setTimeout(() => {
+        if (state.flashIllegalSq === sq) {
+          state.flashIllegalSq = -1;
+          render(state, dom);
+        }
+      }, 150);
+    }
+
+    function tryStepOrComplete(sq) {
+      const snap = getDisplaySnapshot(state);
+      if (snap.isReview || state.gameOverText || state.searching || state.side !== state.humanSide) return;
+      const legal = genMoves(state.bp, state.rp, state.kings, state.side, false);
+
+      // Continuing a multi-jump
+      if (state.multiJumpState) {
+        const cont = getContinuationDests(state, snap);
+        const step = cont.find(c => c.dst === sq);
+        if (!step) {
+          flashIllegal(sq);
+          return;
+        }
+        const nextCap = (state.multiJumpState.capMask | step.midM) >>> 0;
+        const nextPath = [...state.multiJumpState.path, step.dst];
+        const promo = !state.multiJumpState.isKing && ((state.side === 0 && step.dst < 4) || (state.side === 1 && step.dst >= 28));
+        state.multiJumpState = {
+          origSrc: state.multiJumpState.origSrc,
+          curSq: step.dst,
+          capMask: nextCap,
+          path: nextPath,
+          isKing: state.multiJumpState.isKing,
+        };
+        const further = promo ? [] : getContinuationDests(state, snap);
+        if (further.length === 0) {
+          const matched = legal.find(m => m.src === state.multiJumpState.origSrc && m.dst === step.dst && m.cap === nextCap) ||
+            { src: state.multiJumpState.origSrc, dst: step.dst, cap: nextCap, promo, path: nextPath };
+          commitMove(matched);
+          render(state, dom);
+          if (!state.gameOverText) startEngineSearch();
+        } else {
+          render(state, dom);
+        }
+        return;
+      }
+
+      const mine = state.side === 0 ? state.bp : state.rp;
+      const m = (1 << sq) >>> 0;
+      if (mine & m) {
+        if (legal.some(mv => mv.src === sq)) {
+          state.selectedSq = sq;
+          render(state, dom);
+        } else {
+          flashIllegal(sq);
+        }
+        return;
+      }
+
+      if (state.selectedSq >= 0) {
+        // Direct match (quiet move or 1-jump or full drag to final dst)
+        const fullMatch = legal.find(mv => mv.src === state.selectedSq && mv.dst === sq);
+        const partialFirst = legal.find(mv => mv.src === state.selectedSq && mv.cap && mv.path && mv.path[0] === sq);
+
+        if (partialFirst && (!fullMatch || partialFirst.path.length > 1)) {
+          const isK = (state.kings & ((1 << state.selectedSq) >>> 0)) !== 0;
+          // Find mid square for first hop
+          const snap2 = getDisplaySnapshot(state);
+          state.multiJumpState = { origSrc: state.selectedSq, curSq: state.selectedSq, capMask: 0, path: [], isKing: isK };
+          const cont = getContinuationDests(state, snap2);
+          const step = cont.find(c => c.dst === sq);
+          if (step) {
+            state.multiJumpState = { origSrc: state.selectedSq, curSq: sq, capMask: step.midM, path: [sq], isKing: isK };
+            const more = (!isK && ((state.side === 0 && sq < 4) || (state.side === 1 && sq >= 28))) ? [] : getContinuationDests(state, snap2);
+            if (more.length === 0 && fullMatch) {
+              commitMove(fullMatch);
+              render(state, dom);
+              if (!state.gameOverText) startEngineSearch();
+            } else {
+              render(state, dom);
+            }
+            return;
+          }
+          state.multiJumpState = null;
+        }
+
+        if (fullMatch) {
+          commitMove(fullMatch);
+          render(state, dom);
+          if (!state.gameOverText) startEngineSearch();
+        } else {
+          flashIllegal(sq);
+        }
+      }
+    }
+
+    // Pointer click + drag-and-drop
+    let dragInfo = null;
+    dom.boardGrid.addEventListener('pointerdown', (e) => {
+      const cell = e.target.closest('.sq-dark');
+      if (!cell) return;
+      const sq = parseInt(cell.dataset.sq, 10);
+      if (isNaN(sq) || sq < 0) return;
+
+      const snap = getDisplaySnapshot(state);
+      const interactive = !snap.isReview && !state.gameOverText && !state.searching && state.side === state.humanSide;
+      const mine = state.side === 0 ? state.bp : state.rp;
+      if (interactive && !state.multiJumpState && (mine & ((1 << sq) >>> 0))) {
+        const legal = genMoves(state.bp, state.rp, state.kings, state.side, false);
+        if (legal.some(mv => mv.src === sq)) {
+          state.selectedSq = sq;
+          render(state, dom);
+          const pieceEl = cell.querySelector('.piece');
+          if (pieceEl) {
+            const ghost = pieceEl.cloneNode(true);
+            ghost.classList.add('drag-ghost');
+            ghost.style.left = `${e.clientX}px`;
+            ghost.style.top = `${e.clientY}px`;
+            document.body.appendChild(ghost);
+            dragInfo = { srcSq: sq, ghost, startX: e.clientX, startY: e.clientY, moved: false };
+          }
+          return;
+        }
+      }
+      tryStepOrComplete(sq);
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!dragInfo) return;
+      if (Math.hypot(e.clientX - dragInfo.startX, e.clientY - dragInfo.startY) > 4) dragInfo.moved = true;
+      dragInfo.ghost.style.left = `${e.clientX}px`;
+      dragInfo.ghost.style.top = `${e.clientY}px`;
+    });
+
+    window.addEventListener('pointerup', (e) => {
+      if (!dragInfo) return;
+      const { srcSq, ghost, moved } = dragInfo;
+      ghost.remove();
+      dragInfo = null;
+      if (!moved) return;
+      const el = document.elementFromPoint(e.clientX, e.clientY);
+      const cell = el && el.closest('.sq-dark');
+      if (cell) {
+        const dstSq = parseInt(cell.dataset.sq, 10);
+        if (!isNaN(dstSq) && dstSq >= 0 && dstSq !== srcSq) tryStepOrComplete(dstSq);
+      }
+    });
+
+    function newGame(keepSide = true) {
+      if (state.searching) spawnWorker();
+      const prev = { depth: state.depth, thinkTimeMs: state.thinkTimeMs, flipped: state.flipped, humanSide: state.humanSide };
+      state = createInitialState();
+      if (keepSide) Object.assign(state, prev);
+      render(state, dom);
+      if (state.humanSide === 1) startEngineSearch();
+    }
+
+    function undoTwoPlies() {
+      if (state.searching || state.history.length <= 1) return;
+      const drop = state.history.length >= 3 ? 2 : 1;
+      state.history.length -= drop;
+      state.evalHistory.length = state.history.length;
+      const last = state.history[state.history.length - 1];
+      state.bp = last.bp;
+      state.rp = last.rp;
+      state.kings = last.kings;
+      state.side = last.side;
+      state.viewPly = state.history.length - 1;
+      state.selectedSq = -1;
+      state.multiJumpState = null;
+      state.lastMove = last.move ? { src: last.move.src, dst: last.move.dst, path: last.move.path } : null;
+      state.gameOverText = '';
+      state.statusText = state.side === 0 ? 'Black to move' : 'Red to move';
+      render(state, dom);
+    }
+
+    // Controls
+    dom.btnNew.onclick = () => newGame(true);
+    dom.btnUndo.onclick = undoTwoPlies;
+    dom.btnFlip.onclick = () => { state.flipped = !state.flipped; render(state, dom); };
+    dom.btnSide.onclick = () => {
+      state.humanSide ^= 1;
+      state.flipped = state.humanSide === 1;
+      newGame(true);
+    };
+    dom.depthSelect.onchange = () => { state.depth = parseInt(dom.depthSelect.value, 10); };
+    dom.timeSelect.onchange = () => { state.thinkTimeMs = parseInt(dom.timeSelect.value, 10); };
+    dom.btnStop.onclick = () => {
+      if (!state.searching) return;
+      spawnWorker();
+      const mv = state.latestBestMv || genMoves(state.bp, state.rp, state.kings, state.side, false)[0];
+      finishSearchWithMove(mv, { score: state.side === 0 ? state.telemetry.scoreCp : -state.telemetry.scoreCp });
+    };
+    dom.btnHelp.onclick = () => { state.showShortcuts = !state.showShortcuts; render(state, dom); };
+    dom.btnResume.onclick = () => { state.viewPly = state.history.length - 1; render(state, dom); };
+
+    dom.moveList.addEventListener('click', (e) => {
+      const btn = e.target.closest('.mv-btn');
+      if (!btn) return;
+      state.viewPly = parseInt(btn.dataset.ply, 10);
+      state.selectedSq = -1;
+      state.multiJumpState = null;
+      render(state, dom);
+    });
+
+    dom.btnCopyFen.onclick = () => {
+      const snap = getDisplaySnapshot(state);
+      const fen = boardToFEN(snap.bp, snap.rp, snap.kings, snap.side);
+      navigator.clipboard?.writeText(fen);
+      dom.btnCopyFen.textContent = 'Copied';
+      setTimeout(() => { dom.btnCopyFen.textContent = 'Copy PDN/FEN'; }, 1000);
+    };
+    dom.btnToggleLoad.onclick = () => { state.showLoadBox = !state.showLoadBox; render(state, dom); };
+    dom.btnApplyLoad.onclick = () => {
+      const parsed = parseFEN(dom.loadInput.value);
+      if (!parsed) return;
+      if (state.searching) spawnWorker();
+      state.bp = parsed.bp;
+      state.rp = parsed.rp;
+      state.kings = parsed.kings;
+      state.side = parsed.side;
+      state.selectedSq = -1;
+      state.multiJumpState = null;
+      state.history = [{ bp: state.bp, rp: state.rp, kings: state.kings, side: state.side, move: null, notation: 'Loaded', scoreCp: 0 }];
+      state.evalHistory = [0];
+      state.viewPly = 0;
+      state.showLoadBox = false;
+      state.gameOverText = checkGameOver(state.bp, state.rp, state.side);
+      render(state, dom);
+      if (!state.gameOverText && state.side !== state.humanSide) startEngineSearch();
+    };
+
+    for (const btn of dom.mobTabBtns) {
+      btn.onclick = () => { state.activeTab = btn.dataset.tab; render(state, dom); };
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+      if (e.key === 'ArrowLeft') { if (state.viewPly > 0) { state.viewPly--; render(state, dom); } }
+      else if (e.key === 'ArrowRight') { if (state.viewPly < state.history.length - 1) { state.viewPly++; render(state, dom); } }
+      else if (e.key === 'n' || e.key === 'N') newGame(true);
+      else if (e.key === 'u' || e.key === 'U') undoTwoPlies();
+      else if (e.key === 'f' || e.key === 'F') { state.flipped = !state.flipped; render(state, dom); }
+      else if (e.key === 'Escape') { state.selectedSq = -1; state.multiJumpState = null; state.showShortcuts = false; render(state, dom); }
+      else if (e.key === '?') { state.showShortcuts = !state.showShortcuts; render(state, dom); }
+      else if (/^[3-8]$/.test(e.key)) { state.depth = parseInt(e.key, 10); render(state, dom); }
+    });
+
+    render(state, dom);
+  </script>
+</body>
+</html>
