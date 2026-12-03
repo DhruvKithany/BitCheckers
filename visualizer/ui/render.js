@@ -134,7 +134,7 @@ export function render(state, dom) {
   }
 
   // Review resume bar
-  dom.resumeBtn.hidden = !isReview;
+  dom.btnResume.hidden = !isReview;
 
   // Coordinates around board
   const filesOrder = state.flipped ? [...FILES].reverse() : FILES;
