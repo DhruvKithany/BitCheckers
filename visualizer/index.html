@@ -11,7 +11,7 @@
       --line: #272b33;
       --text: #e8e8e6;
       --muted: #8b929c;
-      --accent: #c89b5c;
+      --accent: #8fa8c8;
       --sq-light: #b8a98a;
       --sq-dark: #5b6b57;
       --piece-red: #b54a40;
@@ -23,6 +23,7 @@
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+    [hidden] { display: none !important; }
     *::-webkit-scrollbar { width: 6px; height: 6px; }
     *::-webkit-scrollbar-track { background: transparent; }
     *::-webkit-scrollbar-thumb { background: var(--line); }
@@ -50,18 +51,19 @@
     .sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; flex-shrink: 0; }
 
     button, select, textarea {
-      font-family: var(--sans);
-      font-size: 12px;
-      color: var(--text);
-      background: var(--bg);
-      border: 1px solid var(--line);
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      background: transparent;
+      border: 1px solid transparent;
       border-radius: 0;
-      padding: 3px 8px;
-      height: 26px;
+      padding: 2px 7px;
+      height: 24px;
       cursor: pointer;
       white-space: nowrap;
     }
-    button:hover:not(:disabled), select:hover { border-color: var(--muted); }
+    button:hover:not(:disabled), select:hover { color: var(--text); background: rgba(255, 255, 255, 0.04); }
+    textarea { border: 1px solid var(--line); background: var(--bg); color: var(--text); }
     button:disabled { opacity: 0.4; cursor: default; }
     button:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     .btn-accent { border-color: var(--accent); color: var(--accent); }
@@ -120,8 +122,8 @@
       font-size: 12px;
       color: var(--text);
     }
-    .mv-btn:hover { background: var(--bg); border-color: var(--line); }
-    .mv-btn.is-active { border-color: var(--accent); color: var(--accent); background: var(--bg); }
+    .mv-btn:hover { background: rgba(255, 255, 255, 0.03); border-color: transparent; color: var(--text); }
+    .mv-btn.is-active { border-color: transparent; color: #ffffff; font-weight: 600; background: rgba(255, 255, 255, 0.07); }
     .mv-empty-msg { color: var(--muted); font-size: 12px; padding: 8px 4px; }
     .left-tools { padding: 8px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
     .left-tools-row { display: flex; gap: 6px; }
