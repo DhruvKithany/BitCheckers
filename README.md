@@ -2,6 +2,8 @@
 
 A Chinook-style C++20 bitboard engine and interactive browser lab for English Draughts (8×8 Checkers), packing all 32 playable dark squares into `uint32_t` bitmasks (`bp`, `rp`, `kings`). Evaluation is strictly deterministic and handcrafted (material, positional weights, and advancement bonus; no ML weights).
 
+**Live Arena & Benchmark Suite:** https://dhruvkithany.github.io/BitCheckers/
+
 ## Architecture
 - `src/bitcheckers_engine.cpp` — C++20 `uint32_t` bitboard engine with full English Draughts rules (mandatory captures, recursive multi-jump chains, king promotion), Iterative Deepening Negamax + PVS (with Alpha-Beta baseline), capture Quiescence Search, 64-bit Zobrist hashing, 1M-entry Transposition Table, Killer/History move ordering, and `--perft` verifier.
 - `tests/test_checkers.py` — Unit tests verifying mandatory single/double-jump captures, back-rank king promotion, perft leaf counts, and depth-8 throughput.
