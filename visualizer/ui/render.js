@@ -479,14 +479,15 @@ export function render(state, dom) {
   // Telemetry & 1M TT Ledger
   const t = telemetry;
   const hasSearch = t.nodes > 0;
+  const ttHitRate = t.ttProbes > 0 ? ((t.ttOrderHits * 100) / t.ttProbes).toFixed(1) : '0.0';
   dom.telNodes.textContent = hasSearch ? `${t.nodes.toLocaleString()} (${t.qnodes?.toLocaleString() || 0} q)` : '—';
   dom.telNps.textContent = hasSearch ? (t.subMs || t.nps == null ? '<0.5ms timer floor' : `${(t.nps / 1000).toFixed(1)}k/s`) : '—';
   dom.telTime.textContent = hasSearch ? (t.ms < 0.5 ? '<0.5 ms' : `${t.ms.toFixed(1)} ms`) : '—';
   dom.telTtStats.textContent = hasSearch
-    ? `${t.ttOrderHits.toLocaleString()} ord · ${t.ttCutoffs.toLocaleString()} cut / ${t.ttProbes.toLocaleString()} prb`
+    ? `${t.ttOrderHits.toLocaleString()} (${ttHitRate}%) · ${t.ttCutoffs.toLocaleString()} cut / ${t.ttProbes.toLocaleString()}`
     : '—';
   dom.telCutoffs.textContent = hasSearch
-    ? `${t.cutoffs.toLocaleString()} β (${t.pvsResearches || 0} PVS re-search)`
+    ? `${t.cutoffs.toLocaleString()} β (${t.usePvs ? `${t.pvsResearches || 0} PVS re-search` : 'AB full-window'})`
     : '—';
   const ttS = state.ttStats;
   dom.telTtOcc.textContent = `${ttS.occupied.toLocaleString()} / ${ttS.capacity.toLocaleString()} (${ttS.occupancyPct.toFixed(2)}%)`;

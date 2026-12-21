@@ -165,7 +165,7 @@
     .panel-left { border-right: 1px solid var(--line); }
     .panel-right { border-left: 1px solid var(--line); }
 
-    .sec { padding: 8px 12px; border-bottom: 1px solid var(--line); }
+    .sec { padding: 7px 12px; border-bottom: 1px solid var(--line); }
     .sec:last-child { border-bottom: none; }
     .sec-head {
       display: flex;
@@ -178,7 +178,7 @@
       color: var(--muted);
       text-transform: uppercase;
       letter-spacing: 0.06em;
-      margin-bottom: 6px;
+      margin-bottom: 5px;
     }
     .sec-meta {
       font-family: var(--mono);
@@ -525,8 +525,8 @@
     .board-note.is-warn { color: #f08a80; }
 
     /* Right: Compact Ledger Analysis */
-    .eval-row { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; margin-bottom: 5px; }
-    .spark-svg { width: 100%; height: 68px; display: block; background: var(--bg); border: 1px solid var(--line); }
+    .eval-row { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--mono); font-size: 11.5px; font-variant-numeric: tabular-nums; margin-bottom: 4px; }
+    .spark-svg { width: 100%; height: 56px; display: block; background: var(--bg); border: 1px solid var(--line); }
 
     .search-table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 10.5px; font-variant-numeric: tabular-nums; table-layout: fixed; }
     .search-table th { text-align: right; color: var(--muted); font-weight: 600; padding: 3px 4px; border-bottom: 1px solid var(--line); }
@@ -600,7 +600,10 @@
       background: var(--panel);
       border: 1px solid var(--line);
       padding: 14px 16px;
+      min-width: 0;
+      overflow-wrap: anywhere;
     }
+    .proof-block code { overflow-wrap: anywhere; word-break: break-word; }
     .proof-head {
       display: flex;
       flex-wrap: wrap;
@@ -927,8 +930,8 @@
                 <tr><td>TT occupancy (2²⁰ slots)</td><td id="tel-tt-occ">0 / 1,048,576 (0.00%)</td></tr>
               </tbody>
             </table>
-            <div class="tel-explain">
-              TT order hit = Zobrist match supplying best move. TT cut = exact/bound return when stored depth ≥ target. Beta cutoffs = child fail-highs (excludes TT cutoffs).
+            <div class="tel-explain" title="TT order hit = Zobrist key match supplying best move. TT cut = exact/bound return when stored depth >= target. Beta cutoffs = child fail-highs (excludes TT cutoffs).">
+              TT hit = order · cut / probes. β cutoffs exclude TT cuts.
             </div>
           </div>
         </div>
@@ -1693,10 +1696,20 @@
         render(state, dom);
       } else {
         const mv = state.latestBestMv || genMoves(state.bp, state.rp, state.kings, state.side, false)[0];
-        finishMoveSearch(mv, {
-          depth: state.telemetry.depth || 1,
-          score: state.side === 0 ? state.telemetry.scoreCp : -state.telemetry.scoreCp,
-        });
+        const hasDepth = state.searchRows.length > 0;
+        if (hasDepth) {
+          finishMoveSearch(mv, {
+            depth: state.telemetry.depth || 1,
+            score: state.side === 0 ? state.telemetry.scoreCp : -state.telemetry.scoreCp,
+          });
+        } else {
+          state.searching = false;
+          state.searchMode = null;
+          if (mv) {
+            commitMove(mv, null, null);
+          }
+          render(state, dom);
+        }
       }
     };
     dom.btnHelp.onclick = () => { state.showShortcuts = !state.showShortcuts; render(state, dom); };
@@ -1820,7 +1833,7 @@
       else if (e.key === 'u' || e.key === 'U') undoTwoPlies();
       else if (e.key === 'f' || e.key === 'F') { state.flipped = !state.flipped; render(state, dom); }
       else if (e.key === 'a' || e.key === 'A') { if (!state.searching) startEngineSearch('analyze'); }
-      else if (e.key === 'Escape') { state.selectedSq = -1; state.multiJumpState = null; state.showShortcuts = false; state.illegalHint = ''; render(state, dom); }
+      else if (e.key === 'Escape') { state.selectedSq = -1; state.multiJumpState = null; state.showShortcuts = false; state.illegalHint = ''; state.flashIllegalSq = -1; render(state, dom); }
       else if (e.key === '?') { state.showShortcuts = !state.showShortcuts; render(state, dom); }
       else if (/^[3-8]$/.test(e.key)) { state.depth = parseInt(e.key, 10); render(state, dom); }
     });

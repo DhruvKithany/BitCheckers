@@ -473,8 +473,9 @@ export function getRootPV(bp, rp, kings, side, depth) {
 
   let ttExtended = false;
   const seen = new Set();
-  if (pv.length < depth) {
-    for (let step = pv.length; step < Math.max(depth, 12); step++) {
+  const targetLen = Math.max(1, depth);
+  if (pv.length < targetLen) {
+    for (let step = pv.length; step < targetLen; step++) {
       const te = lookupTTMove(b0, b1, kg, s);
       if (!te || !te.bestKey) break;
       const hashKey = `${b0}:${b1}:${kg}:${s}`;
@@ -491,9 +492,9 @@ export function getRootPV(bp, rp, kings, side, depth) {
   }
 
   let source = 'PV';
-  if (pv.length === 0) source = 'TT';
+  if (pv.length === 0 || triLen === 0) source = 'TT';
   else if (ttExtended) source = 'PV+TT';
-  else if (pv.length < depth) source = 'PV/term';
+  else if (pv.length < depth) source = 'PV/q';
 
   return { moves: pv, triLen, ttExtended, source };
 }
