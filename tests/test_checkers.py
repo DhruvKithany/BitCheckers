@@ -7,9 +7,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXE = os.path.join(ROOT, "bitcheckers.exe")
 
 
-def solve(board_str, side=0, depth=6, time_ms=2000):
+def solve(board_str, side=0, depth=6, time_ms=2000, use_pvs=1):
     res = subprocess.run(
-        [EXE, "--solve", board_str, str(side), str(depth), str(time_ms)],
+        [EXE, "--solve", board_str, str(side), str(depth), str(time_ms), str(use_pvs)],
         capture_output=True,
         text=True,
         check=True,
@@ -53,6 +53,37 @@ class TestBitCheckers(unittest.TestCase):
         self.assertEqual(out["src"], 5)
         self.assertEqual(out["dst"], 0)
         self.assertTrue(out["promotes"])
+
+    def test_king_backward_move(self):
+        # Black king at sq 0 (r0,c1) can step backward to sq 4 or 5
+        board = ["."] * 32
+        board[0] = "B"
+        board[31] = "r"
+        out = solve("".join(board), side=0, depth=2)
+        self.assertEqual(out["src"], 0)
+        self.assertIn(out["dst"], (4, 5))
+
+    def test_mate_in_1_stops_depth_1(self):
+        # Black man at sq 18 jumps sole Red man at sq 14 -> 9 to win immediately
+        board = ["."] * 32
+        board[18] = "b"
+        board[14] = "r"
+        out = solve("".join(board), side=0, depth=6)
+        self.assertEqual(out["depth"], 1)
+        self.assertGreaterEqual(out["score"], 99000)
+
+    def test_perft_known_counts(self):
+        res = subprocess.run([EXE, "--perft", "6"], capture_output=True, text=True, check=True)
+        data = json.loads(res.stdout)
+        counts = [r["nodes"] for r in data["results"]]
+        self.assertEqual(counts, [7, 49, 302, 1469, 7361, 36768])
+
+    def test_bench_pvs_ab_score_parity(self):
+        res = subprocess.run([EXE, "--bench"], capture_output=True, text=True, check=True)
+        data = json.loads(res.stdout)
+        for row in data["results"]:
+            self.assertEqual(row["score"], row["ab_score"])
+            self.assertGreater(row["tt_probes"], 0)
 
     def test_opening_depth_8_speed(self):
         out = solve("rrrrrrrrrrrr........bbbbbbbbbbbb", side=0, depth=8, time_ms=3000)

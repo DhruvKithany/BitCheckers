@@ -81,6 +81,20 @@ struct Move {
     }
 };
 
+struct MoveList {
+    Move data[64]{};
+    int count = 0;
+
+    void clear() { count = 0; }
+    void push_back(const Move& m) { if (count < 64) data[count++] = m; }
+    bool empty() const { return count == 0; }
+    size_t size() const { return static_cast<size_t>(count); }
+    Move& operator[](size_t i) { return data[i]; }
+    const Move& operator[](size_t i) const { return data[i]; }
+    const Move* begin() const { return data; }
+    const Move* end() const { return data + count; }
+};
+
 // 64-bit Zobrist keys: [0]=Black Man, [1]=Black King, [2]=Red Man, [3]=Red King
 struct Zobrist {
     uint64_t piece[4][32]{};
@@ -154,6 +168,19 @@ struct Board {
         bool was_king = (kings & src_m) != 0;
         bool becomes_king = was_king || mv.promotes;
 
+        const int my_base = side * 2;
+        const int opp_base = (side ^ 1) * 2;
+        hash ^= ZOBRIST.piece[my_base + (was_king ? 1 : 0)][mv.src];
+        hash ^= ZOBRIST.piece[my_base + (becomes_king ? 1 : 0)][mv.dst];
+        uint32_t cm = mv.captured_mask;
+        while (cm) {
+            int csq = __builtin_ctz(cm);
+            cm &= (cm - 1);
+            bool cking = (kings & (1u << csq)) != 0;
+            hash ^= ZOBRIST.piece[opp_base + (cking ? 1 : 0)][csq];
+        }
+        hash ^= ZOBRIST.side_to_move;
+
         if (side == 0) {
             bp = (bp & ~src_m) | dst_m;
             rp &= ~mv.captured_mask;
@@ -165,7 +192,6 @@ struct Board {
         if (becomes_king) kings |= dst_m;
 
         side ^= 1;
-        recompute_hash();
         return u;
     }
 
@@ -179,7 +205,7 @@ struct Board {
 
     void gen_jumps_from(int orig_src, int cur_sq, bool is_king, uint32_t cap_so_far,
                         uint32_t opp_mask, uint32_t occ_without_orig,
-                        uint8_t* path_buf, int depth, std::vector<Move>& out) const {
+                        uint8_t* path_buf, int depth, MoveList& out) const {
         bool extended = false;
         const int d_start = (is_king || side == 0) ? 0 : 2;
         const int d_end = (is_king || side == 1) ? 4 : 2;
@@ -225,7 +251,7 @@ struct Board {
         }
     }
 
-    void gen_moves(std::vector<Move>& out, bool captures_only = false) const {
+    void gen_moves(MoveList& out, bool captures_only = false) const {
         out.clear();
         const uint32_t mine = (side == 0) ? bp : rp;
         const uint32_t opp = (side == 0) ? rp : bp;
@@ -299,8 +325,12 @@ struct Board {
 struct SearchStats {
     uint64_t nodes = 0;
     uint64_t qnodes = 0;
-    uint64_t tt_hits = 0;
-    uint64_t beta_cutoffs = 0;
+    uint64_t tt_probes = 0;
+    uint64_t tt_hits = 0;       // depth-sufficient TT hits (cutoffs/bounds)
+    uint64_t tt_order_hits = 0; // TT hits providing move-ordering key (any depth)
+    uint64_t tt_cutoffs = 0;    // immediate returns from TT bound/exact
+    uint64_t beta_cutoffs = 0;  // search beta fail-highs (excludes TT cutoffs)
+    uint64_t pvs_researches = 0;
     int max_depth_reached = 0;
     double elapsed_ms = 0.0;
 };
@@ -309,17 +339,20 @@ class Engine {
 public:
     static constexpr size_t TT_SIZE = 1 << 20; // 1M entries (~24 MB)
     std::vector<TTEntry> tt;
+    size_t tt_occupied = 0;
     uint32_t killers[MAX_PLY][2]{};
     int history[2][32][32]{};
     SearchStats stats;
 
     std::chrono::steady_clock::time_point deadline;
     bool time_up = false;
+    bool use_pvs = true;
 
     Engine() : tt(TT_SIZE) {}
 
     void clear() {
         std::fill(tt.begin(), tt.end(), TTEntry{});
+        tt_occupied = 0;
         std::memset(killers, 0, sizeof(killers));
         std::memset(history, 0, sizeof(history));
     }
@@ -348,7 +381,7 @@ public:
         if (alpha < stand_pat) alpha = stand_pat;
         if (ply >= MAX_PLY - 1) return stand_pat;
 
-        std::vector<Move> caps;
+        MoveList caps;
         b.gen_moves(caps, true);
         if (caps.empty()) return alpha;
 
@@ -383,32 +416,37 @@ public:
         const uint64_t key = b.hash;
         TTEntry& tte = tt[key & (TT_SIZE - 1)];
         uint32_t tt_key = 0;
+        ++stats.tt_probes;
         if (tte.key == key && tte.flag != TT_NONE) {
             tt_key = tte.best_key;
+            ++stats.tt_order_hits;
             if (tte.depth >= depth) {
                 ++stats.tt_hits;
                 int s = tte.score;
                 if (s > WIN_SCORE - 1000) s -= ply;
                 else if (s < -(WIN_SCORE - 1000)) s += ply;
 
-                if (tte.flag == TT_EXACT) return s;
+                if (tte.flag == TT_EXACT) {
+                    ++stats.tt_cutoffs;
+                    return s;
+                }
                 if (tte.flag == TT_LOWER) alpha = std::max(alpha, s);
                 else if (tte.flag == TT_UPPER) beta = std::min(beta, s);
                 if (alpha >= beta) {
-                    ++stats.beta_cutoffs;
+                    ++stats.tt_cutoffs;
                     return s;
                 }
             }
         }
 
-        std::vector<Move> moves;
+        MoveList moves;
         b.gen_moves(moves, false);
         if (moves.empty()) return -(WIN_SCORE - ply);
 
         // Single forced move extension (don't waste depth on forced recaptures)
         int next_depth = (moves.size() == 1 && moves[0].captured_mask) ? depth : (depth - 1);
 
-        std::vector<int> scores(moves.size());
+        int scores[64]{};
         for (size_t i = 0; i < moves.size(); ++i) {
             scores[i] = score_move(b, moves[i], tt_key, ply);
         }
@@ -430,11 +468,12 @@ public:
             const Move& mv = moves[i];
             auto u = b.apply(mv);
             int val;
-            if (i == 0) {
+            if (!use_pvs || i == 0) {
                 val = -negamax(b, next_depth, -beta, -alpha, ply + 1);
             } else {
                 val = -negamax(b, next_depth, -alpha - 1, -alpha, ply + 1);
                 if (!time_up && val > alpha && val < beta) {
+                    ++stats.pvs_researches;
                     val = -negamax(b, next_depth, -beta, -alpha, ply + 1);
                 }
             }
@@ -468,6 +507,7 @@ public:
         if (store_score > WIN_SCORE - 1000) store_score += ply;
         else if (store_score < -(WIN_SCORE - 1000)) store_score -= ply;
 
+        if (tte.flag == TT_NONE) ++tt_occupied;
         tte.key = key;
         tte.score = store_score;
         tte.best_key = best_mv.key16();
@@ -477,13 +517,16 @@ public:
         return best_score;
     }
 
-    std::pair<Move, int> search(Board b, int max_depth, int time_limit_ms) {
+    std::pair<Move, int> search(Board b, int max_depth, int time_limit_ms, bool pvs_mode = true) {
         stats = SearchStats{};
         time_up = false;
+        use_pvs = pvs_mode;
         auto start = std::chrono::steady_clock::now();
-        deadline = start + std::chrono::milliseconds(time_limit_ms);
+        deadline = (time_limit_ms > 0)
+            ? (start + std::chrono::milliseconds(time_limit_ms))
+            : (start + std::chrono::hours(24));
 
-        std::vector<Move> moves;
+        MoveList moves;
         b.gen_moves(moves, false);
         Move best_mv = moves.empty() ? Move{} : moves[0];
         int best_score = 0;
@@ -511,6 +554,20 @@ public:
     }
 };
 
+uint64_t perft(Board& b, int depth) {
+    if (depth == 0) return 1;
+    MoveList moves;
+    b.gen_moves(moves, false);
+    if (depth == 1) return static_cast<uint64_t>(moves.size());
+    uint64_t nodes = 0;
+    for (size_t i = 0; i < moves.size(); ++i) {
+        auto u = b.apply(moves[i]);
+        nodes += perft(b, depth - 1);
+        b.undo(u);
+    }
+    return nodes;
+}
+
 // 32-char board string: '.' empty, 'b' black man, 'B' black king, 'r' red man, 'R' red king
 Board parse_board(const std::string& s, int side) {
     Board b;
@@ -532,6 +589,26 @@ int main(int argc, char** argv) {
     using namespace bitcheckers;
     Engine engine;
 
+    if (argc >= 2 && std::string(argv[1]) == "--perft") {
+        int max_d = (argc >= 3) ? std::stoi(argv[2]) : 7;
+        Board start = Board::initial();
+        std::cout << "{\n  \"position\": \"rrrrrrrrrrrr........bbbbbbbbbbbb\",\n  \"side\": 0,\n  \"results\": [\n";
+        for (int d = 1; d <= max_d; ++d) {
+            auto t0 = std::chrono::steady_clock::now();
+            uint64_t n = perft(start, d);
+            auto t1 = std::chrono::steady_clock::now();
+            double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+            double nps = (ms > 0.0) ? (n * 1000.0 / ms) : 0.0;
+            std::cout << "    {\"depth\": " << d << ", \"nodes\": " << n
+                      << ", \"ms\": " << std::fixed << std::setprecision(3) << ms
+                      << ", \"nps\": " << std::fixed << std::setprecision(0) << nps << "}";
+            if (d < max_d) std::cout << ",";
+            std::cout << "\n";
+        }
+        std::cout << "  ]\n}\n";
+        return 0;
+    }
+
     if (argc >= 2 && std::string(argv[1]) == "--bench") {
         struct Case { std::string name; std::string board; int side; int depth; };
         std::vector<Case> cases = {
@@ -540,29 +617,80 @@ int main(int argc, char** argv) {
             {"endgame_d12", "....R.......B....r......b.......", 0, 12}
         };
 
-        uint64_t total_nodes = 0, total_tt = 0, total_cut = 0;
-        double total_ms = 0.0;
-        std::cout << "{\n  \"results\": [\n";
+        constexpr int RUNS = 7;
+        uint64_t total_nodes = 0, total_tt = 0, total_cut = 0, total_ab_nodes = 0;
+        double total_ms = 0.0, total_ab_ms = 0.0;
+        std::cout << "{\n  \"warmup\": 1,\n  \"runs\": " << RUNS << ",\n  \"tt_capacity\": " << Engine::TT_SIZE << ",\n  \"results\": [\n";
         for (size_t i = 0; i < cases.size(); ++i) {
-            engine.clear();
             Board b = parse_board(cases[i].board, cases[i].side);
-            auto [mv, score] = engine.search(b, cases[i].depth, 5000);
-            double nps = (engine.stats.elapsed_ms > 0.0) ? (engine.stats.nodes * 1000.0 / engine.stats.elapsed_ms) : 0.0;
-            total_nodes += engine.stats.nodes;
-            total_tt += engine.stats.tt_hits;
-            total_cut += engine.stats.beta_cutoffs;
-            total_ms += engine.stats.elapsed_ms;
+            // 1 warmup pass (PVS)
+            engine.clear();
+            engine.search(b, cases[i].depth, 0, true);
+
+            std::vector<double> times;
+            times.reserve(RUNS);
+            SearchStats last_stats{};
+            size_t last_occ = 0;
+            Move last_mv{};
+            int last_score = 0;
+
+            for (int r = 0; r < RUNS; ++r) {
+                engine.clear();
+                auto [mv, score] = engine.search(b, cases[i].depth, 0, true);
+                times.push_back(engine.stats.elapsed_ms);
+                last_stats = engine.stats;
+                last_occ = engine.tt_occupied;
+                last_mv = mv;
+                last_score = score;
+            }
+            std::sort(times.begin(), times.end());
+            double med_ms = times[RUNS / 2];
+            double nps = (med_ms > 0.0) ? (last_stats.nodes * 1000.0 / med_ms) : 0.0;
+
+            // Plain Alpha-Beta baseline (same position & depth, 1 warmup + median)
+            engine.clear();
+            engine.search(b, cases[i].depth, 0, false);
+            std::vector<double> ab_times;
+            ab_times.reserve(RUNS);
+            SearchStats ab_stats{};
+            int ab_score = 0;
+            for (int r = 0; r < RUNS; ++r) {
+                engine.clear();
+                auto [ab_mv, sc] = engine.search(b, cases[i].depth, 0, false);
+                ab_times.push_back(engine.stats.elapsed_ms);
+                ab_stats = engine.stats;
+                ab_score = sc;
+                (void)ab_mv;
+            }
+            std::sort(ab_times.begin(), ab_times.end());
+            double ab_med_ms = ab_times[RUNS / 2];
+
+            total_nodes += last_stats.nodes;
+            total_tt += last_stats.tt_hits;
+            total_cut += last_stats.beta_cutoffs;
+            total_ms += med_ms;
+            total_ab_nodes += ab_stats.nodes;
+            total_ab_ms += ab_med_ms;
+
             std::cout << "    {\"case\": \"" << cases[i].name
-                      << "\", \"depth\": " << engine.stats.max_depth_reached
-                      << ", \"nodes\": " << engine.stats.nodes
-                      << ", \"qnodes\": " << engine.stats.qnodes
-                      << ", \"tt_hits\": " << engine.stats.tt_hits
-                      << ", \"cutoffs\": " << engine.stats.beta_cutoffs
-                      << ", \"ms\": " << std::fixed << std::setprecision(3) << engine.stats.elapsed_ms
+                      << "\", \"depth\": " << last_stats.max_depth_reached
+                      << ", \"nodes\": " << last_stats.nodes
+                      << ", \"qnodes\": " << last_stats.qnodes
+                      << ", \"tt_probes\": " << last_stats.tt_probes
+                      << ", \"tt_order_hits\": " << last_stats.tt_order_hits
+                      << ", \"tt_hits\": " << last_stats.tt_hits
+                      << ", \"tt_cutoffs\": " << last_stats.tt_cutoffs
+                      << ", \"tt_occupied\": " << last_occ
+                      << ", \"cutoffs\": " << last_stats.beta_cutoffs
+                      << ", \"pvs_researches\": " << last_stats.pvs_researches
+                      << ", \"ms\": " << std::fixed << std::setprecision(3) << med_ms
                       << ", \"nps\": " << std::fixed << std::setprecision(0) << nps
-                      << ", \"score\": " << score
-                      << ", \"src\": " << static_cast<int>(mv.src)
-                      << ", \"dst\": " << static_cast<int>(mv.dst) << "}";
+                      << ", \"score\": " << last_score
+                      << ", \"ab_nodes\": " << ab_stats.nodes
+                      << ", \"ab_ms\": " << std::fixed << std::setprecision(3) << ab_med_ms
+                      << ", \"ab_score\": " << ab_score
+                      << ", \"src\": " << static_cast<int>(last_mv.src)
+                      << ", \"dst\": " << static_cast<int>(last_mv.dst) << "}";
             if (i + 1 < cases.size()) std::cout << ",";
             std::cout << "\n";
         }
@@ -571,7 +699,9 @@ int main(int argc, char** argv) {
                   << ",\n  \"total_tt_hits\": " << total_tt
                   << ",\n  \"total_cutoffs\": " << total_cut
                   << ",\n  \"total_ms\": " << std::fixed << std::setprecision(3) << total_ms
-                  << ",\n  \"aggregate_nps\": " << std::fixed << std::setprecision(0) << agg_nps << "\n}\n";
+                  << ",\n  \"aggregate_nps\": " << std::fixed << std::setprecision(0) << agg_nps
+                  << ",\n  \"total_ab_nodes\": " << total_ab_nodes
+                  << ",\n  \"total_ab_ms\": " << std::fixed << std::setprecision(3) << total_ab_ms << "\n}\n";
         return 0;
     }
 
@@ -580,8 +710,9 @@ int main(int argc, char** argv) {
         int side = std::stoi(argv[3]);
         int depth = (argc >= 5) ? std::stoi(argv[4]) : 8;
         int time_ms = (argc >= 6) ? std::stoi(argv[5]) : 2000;
+        bool use_pvs = (argc >= 7) ? (std::stoi(argv[6]) != 0) : true;
         Board b = parse_board(board_str, side);
-        auto [mv, score] = engine.search(b, depth, time_ms);
+        auto [mv, score] = engine.search(b, depth, time_ms, use_pvs);
         double nps = (engine.stats.elapsed_ms > 0.0) ? (engine.stats.nodes * 1000.0 / engine.stats.elapsed_ms) : 0.0;
         std::cout << "{\"src\":" << static_cast<int>(mv.src)
                   << ",\"dst\":" << static_cast<int>(mv.dst)
@@ -591,13 +722,16 @@ int main(int argc, char** argv) {
                   << ",\"depth\":" << engine.stats.max_depth_reached
                   << ",\"nodes\":" << engine.stats.nodes
                   << ",\"qnodes\":" << engine.stats.qnodes
+                  << ",\"tt_probes\":" << engine.stats.tt_probes
                   << ",\"tt_hits\":" << engine.stats.tt_hits
+                  << ",\"tt_cutoffs\":" << engine.stats.tt_cutoffs
+                  << ",\"tt_occupied\":" << engine.tt_occupied
                   << ",\"cutoffs\":" << engine.stats.beta_cutoffs
                   << ",\"ms\":" << std::fixed << std::setprecision(3) << engine.stats.elapsed_ms
                   << ",\"nps\":" << std::fixed << std::setprecision(0) << nps << "}\n";
         return 0;
     }
 
-    std::cout << "BitCheckers C++20 Bitboard Engine\nUsage: bitcheckers --bench | --solve <32-char> <side> [depth] [ms]\n";
+    std::cout << "BitCheckers C++20 Bitboard Engine\nUsage: bitcheckers --bench | --perft [depth] | --solve <32-char> <side> [depth] [ms] [pvs]\n";
     return 0;
 }
