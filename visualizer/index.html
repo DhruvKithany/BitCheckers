@@ -3,31 +3,56 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>BitCheckers — 32-Square Bitboard Engine Analysis</title>
+  <title>BitCheckers — 32-Square Bitboard Engine Lab</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22><rect width=%2264%22 height=%2264%22 fill=%22%23090a0c%22/><circle cx=%2232%22 cy=%2232%22 r=%2222%22 fill=%22%23c94a3f%22 stroke=%22%23eae7df%22 stroke-width=%224%22/></svg>">
   <style>
     :root {
-      --bg: #0b0d10;
-      --panel: #12151a;
-      --line: #272b33;
-      --text: #e8e8e6;
-      --muted: #8b929c;
-      --accent: #8fa8c8;
-      --sq-light: #b8a98a;
-      --sq-dark: #5b6b57;
-      --piece-red: #b54a40;
-      --piece-red-ring: #7f2f28;
-      --piece-black: #202328;
-      --piece-black-ring: #3c424d;
-      --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+      --bg: #090a0c;
+      --panel: #101215;
+      --panel-2: #15181d;
+      --line: #23272f;
+      --line-strong: #353b46;
+      --text: #eae7df;
+      --muted: #8b8f98;
+      --dim: #60656f;
+      --crimson: #c94a3f;
+      --crimson-deep: #922c23;
+      --crimson-soft: rgba(201, 74, 63, 0.16);
+      --ivory: #eae7df;
+      --ivory-soft: rgba(234, 231, 223, 0.08);
+      --wood-dark: #211913;
+      --wood-edge: #3c2e23;
+      --sq-light: #cab792;
+      --sq-light-2: #bda983;
+      --sq-dark: #374a39;
+      --sq-dark-2: #2e3f30;
+      --sq-last: #4e6347;
+      --piece-red-top: #c7473c;
+      --piece-red-bot: #8c271f;
+      --piece-red-ring: #dc6b60;
+      --piece-blk-top: #25282e;
+      --piece-blk-bot: #111317;
+      --piece-blk-ring: #434954;
+      --pass: #7ab87a;
+      --mono: "Hack", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
       --sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+    * { box-sizing: border-box; margin: 0; padding: 0; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
     [hidden] { display: none !important; }
-    *::-webkit-scrollbar { width: 6px; height: 6px; }
+    *::-webkit-scrollbar { width: 5px; height: 5px; }
     *::-webkit-scrollbar-track { background: transparent; }
-    *::-webkit-scrollbar-thumb { background: var(--line); }
-    html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 13px; line-height: 1.4; }
+    *::-webkit-scrollbar-thumb { background: var(--line-strong); }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 13px;
+      line-height: 1.4;
+      -webkit-font-smoothing: antialiased;
+    }
     body { overflow: hidden; }
     @media (max-width: 900px) { body { overflow: auto; } }
 
@@ -42,13 +67,49 @@
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 6px;
-      padding: 6px 12px;
+      gap: 3px;
+      padding: 4px 10px;
     }
-    .brand { display: flex; align-items: baseline; gap: 8px; margin-right: 10px; white-space: nowrap; }
-    .wordmark { font-family: var(--mono); font-size: 14px; font-weight: 600; color: var(--text); letter-spacing: -0.02em; }
-    .descriptor { font-size: 12px; color: var(--muted); }
-    .sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; flex-shrink: 0; }
+    .brand { display: flex; align-items: baseline; gap: 6px; margin-right: 4px; white-space: nowrap; }
+    .wordmark {
+      font-family: var(--mono);
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: -0.02em;
+    }
+    .wordmark-accent { color: var(--crimson); }
+    .descriptor { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+    .ext-links { display: flex; align-items: center; gap: 6px; margin-right: 2px; }
+    .ext-link {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--muted);
+      text-decoration: none;
+      padding: 2px 3px;
+      border-bottom: 1px solid transparent;
+    }
+    .ext-link:hover { color: var(--text); border-bottom-color: var(--crimson); }
+
+    .sep { width: 1px; height: 16px; background: var(--line); margin: 0 3px; flex-shrink: 0; }
+
+    .view-switch { display: flex; align-items: center; gap: 2px; margin-right: 2px; }
+    .view-tab {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--muted);
+      background: transparent;
+      border: 1px solid transparent;
+      border-bottom: 2px solid transparent;
+      padding: 2px 7px;
+      height: 24px;
+      cursor: pointer;
+    }
+    .view-tab.is-tab-active {
+      color: var(--text);
+      border-bottom-color: var(--crimson);
+      background: rgba(255, 255, 255, 0.03);
+    }
 
     button, select, textarea {
       font-family: var(--mono);
@@ -63,26 +124,36 @@
       white-space: nowrap;
     }
     button:hover:not(:disabled), select:hover { color: var(--text); background: rgba(255, 255, 255, 0.04); }
+    select { border-color: var(--line); background: var(--bg); color: var(--text); }
     textarea { border: 1px solid var(--line); background: var(--bg); color: var(--text); }
-    button:disabled { opacity: 0.4; cursor: default; }
-    button:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-    .btn-accent { border-color: var(--accent); color: var(--accent); }
+    button:disabled { opacity: 0.38; cursor: default; }
+    button:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible {
+      outline: 2px solid var(--crimson);
+      outline-offset: 1px;
+    }
+    .btn-crimson { border-color: var(--crimson); color: var(--text); background: var(--crimson-soft); }
+    .btn-crimson:hover:not(:disabled) { background: rgba(201, 74, 63, 0.28); }
+    .btn-ivory { border-color: var(--line-strong); color: var(--text); }
+    .btn-ivory:hover:not(:disabled) { border-color: var(--ivory); }
+    #btn-search-mode.is-ab { border-color: var(--crimson); color: var(--crimson); }
+
     .status-text {
       margin-left: auto;
       font-family: var(--mono);
-      font-size: 12px;
+      font-size: 11.5px;
       color: var(--muted);
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
-    .status-text.is-alert { color: var(--accent); }
+    .status-text.is-alert { color: var(--crimson); font-weight: 600; }
+    .status-text.is-gameover { color: var(--text); font-weight: 700; border-bottom: 1px solid var(--crimson); }
 
-    /* 3-Region Workspace */
+    /* Arena 3-Region Workspace */
     .workspace {
       flex: 1;
       min-height: 0;
       display: grid;
-      grid-template-columns: 220px 1fr 340px;
+      grid-template-columns: 214px minmax(0, 1fr) 388px;
     }
     .panel {
       background: var(--panel);
@@ -94,24 +165,57 @@
     .panel-left { border-right: 1px solid var(--line); }
     .panel-right { border-left: 1px solid var(--line); }
 
-    .sec { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+    .sec { padding: 8px 12px; border-bottom: 1px solid var(--line); }
     .sec:last-child { border-bottom: none; }
     .sec-head {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 11px;
-      font-weight: 600;
+      gap: 6px;
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 700;
       color: var(--muted);
       text-transform: uppercase;
-      letter-spacing: 0.05em;
-      margin-bottom: 8px;
+      letter-spacing: 0.06em;
+      margin-bottom: 6px;
     }
+    .sec-meta {
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 400;
+      color: var(--dim);
+      text-transform: none;
+      letter-spacing: 0;
+    }
+    .mini-btn {
+      height: 20px;
+      padding: 0 6px;
+      font-size: 10px;
+      border: 1px solid var(--line);
+      color: var(--muted);
+    }
+    .mini-btn:hover:not(:disabled) { border-color: var(--line-strong); color: var(--text); }
 
-    /* Left: Move list */
-    .mv-list { flex: 1; overflow-y: auto; padding: 6px 8px; font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; }
-    .mv-row { display: grid; grid-template-columns: 28px 1fr 1fr; gap: 2px; align-items: center; margin-bottom: 2px; }
-    .mv-num { color: var(--muted); text-align: right; padding-right: 6px; font-size: 11px; }
+    /* Left: Move list & Review & FEN Load */
+    .rev-bar {
+      display: flex;
+      gap: 2px;
+      padding: 4px 8px;
+      border-bottom: 1px solid var(--line);
+      background: var(--panel-2);
+    }
+    .rev-bar button { flex: 1; height: 22px; font-size: 10px; border: 1px solid var(--line); }
+    .mv-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 6px 8px;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+    .mv-row { display: grid; grid-template-columns: 26px 1fr 1fr; gap: 2px; align-items: center; margin-bottom: 2px; }
+    .mv-num { color: var(--dim); text-align: right; padding-right: 5px; font-size: 11px; }
     .mv-btn {
       text-align: left;
       background: transparent;
@@ -122,56 +226,156 @@
       font-size: 12px;
       color: var(--text);
     }
-    .mv-btn:hover { background: rgba(255, 255, 255, 0.03); border-color: transparent; color: var(--text); }
-    .mv-btn.is-active { border-color: transparent; color: #ffffff; font-weight: 600; background: rgba(255, 255, 255, 0.07); }
-    .mv-empty-msg { color: var(--muted); font-size: 12px; padding: 8px 4px; }
+    .mv-btn:hover { background: var(--ivory-soft); color: var(--text); }
+    .mv-btn.is-active {
+      color: var(--text);
+      font-weight: 700;
+      background: var(--crimson-soft);
+      border-left: 2px solid var(--crimson);
+    }
+    .mv-empty-msg { color: var(--muted); font-family: var(--mono); font-size: 11px; padding: 8px 4px; }
     .left-tools { padding: 8px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
     .left-tools-row { display: flex; gap: 6px; }
-    .left-tools-row button { flex: 1; }
-    .load-box { display: flex; flex-direction: column; gap: 4px; }
-    .load-box textarea { height: 52px; font-family: var(--mono); font-size: 11px; padding: 4px 6px; resize: none; cursor: text; }
+    .left-tools-row button { flex: 1; border: 1px solid var(--line); }
+    .load-box { display: flex; flex-direction: column; gap: 5px; }
+    .load-box textarea { height: 54px; font-family: var(--mono); font-size: 11px; padding: 4px 6px; resize: none; cursor: text; }
+    .load-box textarea.is-invalid { border-color: var(--crimson); }
+    .load-error {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      line-height: 1.35;
+      color: #f08a80;
+      background: var(--crimson-soft);
+      border-left: 2px solid var(--crimson);
+      padding: 4px 6px;
+    }
 
-    /* Center: Board */
+    /* Center: Board-Room Hero */
     .center {
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 12px 16px;
+      padding: 10px 16px;
       min-width: 0;
       min-height: 0;
       position: relative;
+      background: radial-gradient(circle at 50% 45%, #13161a 0%, #090a0c 74%);
     }
     .end-banner {
-      width: 100%;
-      max-width: 560px;
+      width: min(74vh, calc(100vw - 660px), 580px);
+      min-width: 280px;
       background: var(--panel);
-      border: 1px solid var(--accent);
-      border-radius: 2px;
+      border: 1px solid var(--crimson);
+      border-left: 3px solid var(--crimson);
       padding: 6px 10px;
-      margin-bottom: 8px;
+      margin-bottom: 6px;
       font-family: var(--mono);
       font-size: 12px;
+      font-weight: 600;
       color: var(--text);
-      text-align: left;
     }
     .cap-row {
-      width: min(74vh, calc(100vw - 620px), 560px);
+      width: min(72vh, calc(100vw - 660px), 560px);
       min-width: 280px;
       display: flex;
       justify-content: space-between;
+      align-items: center;
       font-family: var(--mono);
       font-size: 11px;
       color: var(--muted);
       font-variant-numeric: tabular-nums;
-      padding: 4px 18px;
+      padding: 3px 4px 3px 34px;
     }
+    .side-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      margin-right: 6px;
+      vertical-align: middle;
+    }
+    .dot-r { background: var(--crimson); }
+    .dot-b { background: #2d3138; border: 1px solid #6b7280; }
+
+    .board-stage {
+      display: flex;
+      align-items: stretch;
+      gap: 10px;
+    }
+
+    /* Integrated Board-Edge Vertical Eval Bar */
+    .board-eval-edge {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      width: 44px;
+      padding: 16px 0;
+      flex-shrink: 0;
+    }
+    .board-eval-track {
+      position: relative;
+      width: 12px;
+      flex: 1;
+      background: var(--crimson);
+      border: 1px solid var(--line-strong);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end; /* Black at bottom by default */
+    }
+    .board-eval-edge.is-flipped .board-eval-track {
+      justify-content: flex-start; /* Black at top when flipped */
+    }
+    .board-eval-fill {
+      width: 100%;
+      height: 50%;
+      background: linear-gradient(to top, #181b20, #3a3f48);
+      border-top: 2px solid var(--ivory);
+      transition: height 140ms ease-out;
+    }
+    .board-eval-edge.is-flipped .board-eval-fill {
+      border-top: none;
+      border-bottom: 2px solid var(--ivory);
+    }
+    .board-eval-midline {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 50%;
+      height: 1px;
+      background: rgba(234, 231, 223, 0.35);
+      pointer-events: none;
+    }
+    .board-eval-val {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+      margin-top: 5px;
+      text-align: center;
+    }
+    .board-eval-kind {
+      font-family: var(--mono);
+      font-size: 9px;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    /* Wood/Baize Board Frame */
     .board-frame {
       display: grid;
       grid-template-columns: 16px 1fr 16px;
       grid-template-rows: 16px 1fr 16px;
       align-items: center;
       justify-items: center;
+      background: linear-gradient(145deg, #271e17 0%, #17120e 100%);
+      border: 1px solid var(--wood-edge);
+      padding: 4px;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 240, 220, 0.06);
     }
     .coords-files {
       grid-column: 2;
@@ -181,7 +385,7 @@
       text-align: center;
       font-family: var(--mono);
       font-size: 10px;
-      color: var(--muted);
+      color: #a39582;
     }
     .coords-ranks {
       height: 100%;
@@ -190,17 +394,18 @@
       align-items: center;
       font-family: var(--mono);
       font-size: 10px;
-      color: var(--muted);
+      color: #a39582;
     }
     .board-wrap {
       grid-column: 2;
       grid-row: 2;
       position: relative;
-      width: min(70vh, calc(100vw - 640px), 528px);
-      height: min(70vh, calc(100vw - 640px), 528px);
-      min-width: 260px;
-      min-height: 260px;
-      border: 1px solid var(--line);
+      width: min(70vh, calc(100vw - 700px), 560px);
+      height: min(70vh, calc(100vw - 700px), 560px);
+      min-width: 280px;
+      min-height: 280px;
+      border: 1px solid #120e0b;
+      box-shadow: inset 0 0 0 1px rgba(0,0,0,0.4);
     }
     .board-grid {
       display: grid;
@@ -217,13 +422,21 @@
       pointer-events: none;
       z-index: 3;
     }
+
     .sq { position: relative; display: flex; align-items: center; justify-content: center; user-select: none; touch-action: none; }
-    .sq-light { background: var(--sq-light); }
-    .sq-dark { background: var(--sq-dark); cursor: pointer; transition: background-color 80ms ease-out; }
-    .sq-dark.is-last { background: #6d7c63; }
-    .sq-dark.is-selected { outline: 2px solid var(--accent); outline-offset: -2px; z-index: 2; }
-    .sq-dark.is-cap-req { outline: 2px solid var(--text); outline-offset: -2px; }
-    .sq-dark.is-illegal { outline: 2px solid var(--piece-red); outline-offset: -2px; }
+    .sq-light { background: linear-gradient(135deg, var(--sq-light) 0%, var(--sq-light-2) 100%); }
+    .sq-dark {
+      background: linear-gradient(135deg, var(--sq-dark) 0%, var(--sq-dark-2) 100%);
+      cursor: pointer;
+      transition: background-color 80ms ease-out;
+    }
+    .sq-dark.is-last {
+      background: linear-gradient(135deg, #546a4d 0%, #44583f 100%);
+      box-shadow: inset 0 0 0 1px rgba(234, 231, 223, 0.25);
+    }
+    .sq-dark.is-selected { outline: 2px solid var(--ivory); outline-offset: -2px; z-index: 2; }
+    .sq-dark.is-cap-req { outline: 2px solid var(--crimson); outline-offset: -2px; }
+    .sq-dark.is-illegal { outline: 2px solid #ff5f52; outline-offset: -2px; background: rgba(201, 74, 63, 0.35); z-index: 2; }
 
     .sq-num {
       position: absolute;
@@ -231,134 +444,338 @@
       left: 3px;
       font-family: var(--mono);
       font-size: 9px;
-      color: var(--text);
-      opacity: 0.35;
+      color: #e9e4d9;
+      opacity: 0.38;
       line-height: 1;
       pointer-events: none;
       font-variant-numeric: tabular-nums;
     }
 
+    /* Dimensional Ridged Checkers Pieces */
     .piece {
-      width: 74%;
-      height: 74%;
+      width: 76%;
+      height: 76%;
       border-radius: 50%;
       display: flex;
       align-items: center;
       justify-content: center;
       position: relative;
       z-index: 2;
-      transition: transform 120ms ease-out;
+      transition: transform 110ms ease-out;
       pointer-events: none;
     }
-    .piece-b { background: var(--piece-black); border: 1.5px solid var(--piece-black-ring); color: var(--text); }
-    .piece-r { background: var(--piece-red); border: 1.5px solid var(--piece-red-ring); color: var(--text); }
+    .piece-b {
+      background: radial-gradient(circle at 34% 30%, #343942 0%, #1c1f24 55%, #0e1013 100%);
+      border: 1.5px solid #484f5c;
+      color: var(--ivory);
+      box-shadow:
+        0 3px 6px rgba(0, 0, 0, 0.65),
+        inset 0 1px 1px rgba(255, 255, 255, 0.14),
+        inset 0 0 0 4px rgba(0, 0, 0, 0.35),
+        inset 0 0 0 5px rgba(255, 255, 255, 0.08);
+    }
+    .piece-r {
+      background: radial-gradient(circle at 34% 30%, #df5e52 0%, #b53b31 55%, #7c1f18 100%);
+      border: 1.5px solid #e0766c;
+      color: #fff6f2;
+      box-shadow:
+        0 3px 6px rgba(0, 0, 0, 0.62),
+        inset 0 1px 1px rgba(255, 225, 215, 0.28),
+        inset 0 0 0 4px rgba(90, 18, 12, 0.42),
+        inset 0 0 0 5px rgba(255, 210, 200, 0.12);
+    }
     .piece-k::before {
       content: '';
       position: absolute;
-      inset: 4px;
+      inset: 5px;
       border-radius: 50%;
-      border: 1px solid rgba(215, 219, 224, 0.55);
+      border: 1.5px solid rgba(234, 231, 223, 0.72);
       pointer-events: none;
     }
-    .king-svg { position: relative; z-index: 1; }
+    .king-svg { position: relative; z-index: 1; filter: drop-shadow(0 1px 1px rgba(0,0,0,0.5)); }
 
     .hint-dot {
       width: 24%;
       height: 24%;
       border-radius: 50%;
-      background: var(--accent);
-      opacity: 0.85;
+      background: var(--ivory);
+      box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.45);
+      opacity: 0.9;
       pointer-events: none;
       z-index: 2;
     }
     .hint-ring {
-      width: 76%;
-      height: 76%;
+      width: 78%;
+      height: 78%;
       border-radius: 50%;
-      border: 2px solid var(--accent);
+      border: 2.5px solid var(--crimson);
+      box-shadow: inset 0 0 0 1px rgba(234, 231, 223, 0.4);
       pointer-events: none;
       z-index: 2;
     }
 
-    /* Right: Analysis */
-    .eval-row { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; margin-bottom: 4px; }
-    .eval-track { width: 100%; height: 6px; background: var(--piece-red); border: 1px solid var(--line); }
-    .eval-fill { height: 100%; width: 50%; background: var(--accent); transition: width 120ms ease-out; }
+    .board-note {
+      margin-top: 5px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      min-height: 16px;
+      text-align: center;
+    }
+    .board-note.is-warn { color: #f08a80; }
 
-    .search-table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 11px; font-variant-numeric: tabular-nums; }
-    .search-table th { text-align: right; color: var(--muted); font-weight: 500; padding: 3px 4px; border-bottom: 1px solid var(--line); }
+    /* Right: Compact Ledger Analysis */
+    .eval-row { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; margin-bottom: 5px; }
+    .spark-svg { width: 100%; height: 68px; display: block; background: var(--bg); border: 1px solid var(--line); }
+
+    .search-table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 10.5px; font-variant-numeric: tabular-nums; table-layout: fixed; }
+    .search-table th { text-align: right; color: var(--muted); font-weight: 600; padding: 3px 4px; border-bottom: 1px solid var(--line); }
     .search-table th:first-child, .search-table th:last-child { text-align: left; }
-    .search-table td { text-align: right; padding: 3px 4px; border-bottom: 1px solid var(--line); }
-    .search-table td:first-child { text-align: left; }
-    .search-table td.pv-cell { text-align: left; max-width: 115px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
-    .search-table tr.is-latest td { font-weight: 600; color: var(--text); }
-    .search-table tr.is-latest td.pv-cell { color: var(--accent); }
-    .muted-cell { text-align: left !important; color: var(--muted); }
+    .search-table td { text-align: right; padding: 3px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    .search-table td:first-child { text-align: left; width: 20px; }
+    .search-table th:nth-child(1) { width: 20px; }
+    .search-table th:nth-child(2) { width: 48px; }
+    .search-table th:nth-child(3) { width: 54px; padding-left: 6px; }
+    .search-table th:nth-child(4) { width: 52px; }
+    .search-table th:nth-child(5), .search-table td:nth-child(5) { width: 48px; padding-right: 7px; }
+    .search-table th:nth-child(6), .search-table td:nth-child(6) { padding-left: 6px; }
+    .search-table td.score-red { color: #e27065; }
+    .search-table td.score-blk { color: var(--ivory); }
+    .search-table td.pv-cell {
+      text-align: left;
+      color: var(--muted);
+      white-space: normal;
+      word-break: break-word;
+      line-height: 1.3;
+    }
+    .search-table.pv-expanded td.pv-cell {
+      background: rgba(255, 255, 255, 0.02);
+      color: var(--text);
+    }
+    .search-table tr.is-latest td { font-weight: 700; color: var(--text); }
+    .search-table tr.is-latest td.pv-cell { color: var(--ivory); }
+    .pv-tag { font-size: 9px; color: var(--crimson); font-weight: 600; }
+    .muted-cell { text-align: left !important; color: var(--muted); padding: 6px 2px !important; }
 
-    .tel-table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
-    .tel-table td { padding: 3px 0; border-bottom: 1px solid var(--line); }
+    .tel-table { width: 100%; border-collapse: collapse; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+    .tel-table td { padding: 2.5px 0; border-bottom: 1px solid var(--line); }
     .tel-table td:first-child { color: var(--muted); }
-    .tel-table td:last-child { text-align: right; font-family: var(--mono); font-size: 12px; }
-    .tel-table.is-flash td:last-child { color: var(--accent); }
+    .tel-table td:last-child { text-align: right; font-family: var(--mono); font-size: 11px; color: var(--text); }
+    .tel-table.is-flash td:last-child { color: var(--crimson); }
+    .tel-explain { margin-top: 5px; font-family: var(--mono); font-size: 10px; color: var(--dim); line-height: 1.35; }
 
-    .spark-svg { width: 100%; height: 46px; display: block; background: var(--bg); border: 1px solid var(--line); }
-
-    .bb-group { display: flex; flex-direction: column; gap: 8px; }
+    .bb-group { display: flex; flex-direction: column; gap: 6px; }
     .bb-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .bb-label { font-family: var(--mono); font-size: 11px; color: var(--muted); width: 46px; }
-    .bb-grid { display: grid; grid-template-columns: repeat(8, 10px); grid-template-rows: repeat(4, 10px); gap: 1px; }
-    .bb-bit { width: 10px; height: 10px; background: var(--bg); border: 1px solid var(--line); }
-    .bb-bit.on-b { background: var(--text); border-color: var(--text); }
-    .bb-bit.on-r { background: var(--piece-red); border-color: var(--piece-red); }
-    .bb-bit.on-k { background: var(--accent); border-color: var(--accent); }
+    .bb-label { font-family: var(--mono); font-size: 11px; color: var(--muted); width: 44px; }
+    .bb-grid { display: grid; grid-template-columns: repeat(8, 9px); grid-template-rows: repeat(4, 9px); gap: 1px; }
+    .bb-bit { width: 9px; height: 9px; background: var(--bg); border: 1px solid var(--line); }
+    .bb-bit.on-b { background: var(--ivory); border-color: var(--ivory); }
+    .bb-bit.on-r { background: var(--crimson); border-color: var(--crimson); }
+    .bb-bit.on-k { background: #d4a656; border-color: #d4a656; }
     .bb-hex { font-family: var(--mono); font-size: 11px; color: var(--text); font-variant-numeric: tabular-nums; }
+    .jump-badge {
+      font-family: var(--mono);
+      font-size: 9.5px;
+      color: var(--crimson);
+      border: 1px solid var(--crimson);
+      padding: 0 4px;
+    }
+
+    /* Benchmark & Perft Proof View */
+    .bench-view {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 18px 24px 32px;
+      background: var(--bg);
+    }
+    .bench-container {
+      max-width: 1160px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .proof-block {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      padding: 14px 16px;
+    }
+    .proof-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 8px;
+    }
+    .proof-title {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text);
+    }
+    .proof-badge {
+      font-family: var(--mono);
+      font-size: 10px;
+      padding: 2px 6px;
+      border: 1px solid var(--line-strong);
+      color: var(--muted);
+    }
+    .proof-badge.is-browser { border-color: var(--ivory); color: var(--ivory); }
+    .proof-badge.is-native { border-color: var(--crimson); color: var(--crimson); }
+    .proof-sub {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-bottom: 10px;
+      line-height: 1.5;
+    }
+    .proof-sub strong { color: var(--text); }
+    .table-scroll { width: 100%; overflow-x: auto; }
+    .proof-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+    }
+    .proof-table th {
+      text-align: left;
+      color: var(--muted);
+      font-weight: 600;
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--line-strong);
+      white-space: nowrap;
+    }
+    .proof-table td {
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--line);
+      color: var(--text);
+      white-space: nowrap;
+    }
+    .muted-sub { color: var(--muted); font-size: 10.5px; }
+    .hl-cell { color: var(--ivory); font-weight: 700; }
+    .pass-cell { color: var(--pass); font-weight: 700; }
+    .fail-cell { color: var(--crimson); font-weight: 700; }
+
+    .proof-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    .cli-box {
+      background: var(--bg);
+      border: 1px solid var(--line);
+      padding: 8px 10px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--ivory);
+      overflow-x: auto;
+      margin-top: 8px;
+      line-height: 1.5;
+    }
+    .ledger-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    .ledger-list strong { color: var(--text); }
 
     /* Shortcut sheet */
     .shortcut-sheet {
       position: fixed;
       top: 48px;
       right: 12px;
-      width: 240px;
+      width: 248px;
       background: var(--panel);
-      border: 1px solid var(--line);
-      border-radius: 2px;
+      border: 1px solid var(--line-strong);
       padding: 10px 12px;
-      z-index: 20;
+      z-index: 30;
       font-size: 12px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65);
     }
     .shortcut-row { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px solid var(--line); }
     .shortcut-row:last-child { border-bottom: none; }
-    .shortcut-key { font-family: var(--mono); color: var(--accent); }
+    .shortcut-key { font-family: var(--mono); color: var(--crimson); }
 
     /* Drag ghost */
     .drag-ghost {
       position: fixed;
-      width: 44px;
-      height: 44px;
+      width: 46px;
+      height: 46px;
       pointer-events: none;
       z-index: 50;
       transform: translate(-50%, -50%);
     }
 
-    /* Responsive <900px */
-    .mob-tabs { display: none; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--panel); }
-    .mob-tabs button { flex: 1; height: 32px; border: none; border-right: 1px solid var(--line); border-radius: 0; background: var(--panel); }
+    /* Mobile Tabs */
+    .mob-tabs {
+      display: none;
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      background: var(--panel);
+    }
+    .mob-tabs button {
+      flex: 1;
+      height: 34px;
+      border: none;
+      border-right: 1px solid var(--line);
+      background: var(--panel);
+      font-size: 11px;
+    }
     .mob-tabs button:last-child { border-right: none; }
-    .mob-tabs button.is-active { color: var(--accent); background: var(--bg); }
+    .mob-tabs button.is-active { color: var(--text); border-bottom: 2px solid var(--crimson); background: var(--bg); }
+
+    /* Responsive Breakpoints */
+    @media (max-width: 1380px) {
+      .descriptor { display: none; }
+    }
+
+    @media (max-width: 1180px) {
+      .workspace { grid-template-columns: 186px minmax(0, 1fr) 324px; }
+      .board-wrap {
+        width: min(68vh, calc(100vw - 590px), 520px);
+        height: min(68vh, calc(100vw - 590px), 520px);
+      }
+      .cap-row, .end-banner { width: min(68vh, calc(100vw - 590px), 520px); }
+    }
 
     @media (max-width: 900px) {
-      .workspace { grid-template-columns: 1fr; grid-template-rows: auto auto auto; }
-      .center { order: 1; padding: 10px; }
-      .mob-tabs { display: flex; order: 2; }
-      .panel-left, .panel-right { order: 3; border: none; display: none; max-height: 360px; }
+      html, body { overflow-x: hidden; }
+      .workspace { grid-template-columns: 1fr; grid-template-rows: auto auto; }
+      .center { order: 1; padding: 8px 6px; }
+      .panel-left, .panel-right { order: 2; border: none; border-top: 1px solid var(--line); display: none; max-height: none; overflow: visible; }
       .panel-left.mob-active, .panel-right.mob-active { display: flex; }
+      .mob-tabs { display: flex; }
       .mob-hide { display: none; }
-      .board-wrap { width: min(86vw, 420px); height: min(86vw, 420px); }
-      .cap-row { width: min(86vw, 420px); }
+      .board-stage { gap: 6px; max-width: 100%; justify-content: center; }
+      .board-eval-edge { width: 32px; padding: 12px 0; }
+      .board-frame { padding: 3px; grid-template-columns: 12px 1fr 12px; grid-template-rows: 12px 1fr 12px; }
+      .board-wrap {
+        width: min(calc(100vw - 82px), 390px);
+        height: min(calc(100vw - 82px), 390px);
+        min-width: 220px;
+        min-height: 220px;
+      }
+      .cap-row, .end-banner { width: 100%; max-width: 420px; min-width: 0; padding-left: 0; }
+      .status-text { white-space: normal; width: 100%; margin-left: 0; padding-top: 2px; }
+      .proof-grid-2 { grid-template-columns: 1fr; }
+      .bench-view { padding: 10px; }
+      .view-switch { display: none; }
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .sq-dark, .piece, .eval-fill { transition: none !important; }
+      .sq-dark, .piece, .board-eval-fill { transition: none !important; }
     }
   </style>
 </head>
@@ -366,8 +783,17 @@
   <div class="app">
     <header class="topbar">
       <div class="brand">
-        <span class="wordmark">BitCheckers</span>
-        <span class="descriptor">32-sq bitboard PVS + Zobrist TT</span>
+        <span class="wordmark">Bit<span class="wordmark-accent">Checkers</span></span>
+        <span class="descriptor">32-sq bitboard · PVS + Zobrist 1M TT</span>
+      </div>
+      <div class="ext-links">
+        <a href="https://dhruvkithany.github.io/bitcheckers.html" target="_blank" rel="noopener noreferrer" class="ext-link">Portfolio ↗</a>
+        <a href="https://github.com/DhruvKithany/BitCheckers" target="_blank" rel="noopener noreferrer" class="ext-link">GitHub ↗</a>
+      </div>
+      <div class="sep"></div>
+      <div class="view-switch" role="tablist" aria-label="Workspace view">
+        <button type="button" class="view-tab is-tab-active" id="btn-view-arena" role="tab">Arena</button>
+        <button type="button" class="view-tab" id="btn-view-bench" role="tab">Benchmarks</button>
       </div>
       <div class="sep"></div>
       <button type="button" id="btn-new">New Game</button>
@@ -375,12 +801,12 @@
       <button type="button" id="btn-flip">Flip</button>
       <button type="button" id="btn-side">Side: Black</button>
       <select id="depth-select" aria-label="Max search depth">
-        <option value="3">Depth 3</option>
-        <option value="4">Depth 4</option>
-        <option value="5">Depth 5</option>
-        <option value="6" selected>Depth 6</option>
-        <option value="7">Depth 7</option>
-        <option value="8">Depth 8</option>
+        <option value="3">D3</option>
+        <option value="4">D4</option>
+        <option value="5">D5</option>
+        <option value="6" selected>D6</option>
+        <option value="7">D7</option>
+        <option value="8">D8</option>
       </select>
       <select id="time-select" aria-label="Think time limit">
         <option value="500">0.5s</option>
@@ -389,17 +815,35 @@
         <option value="5000">5.0s</option>
         <option value="0">No limit</option>
       </select>
-      <button type="button" id="btn-stop" disabled>Stop</button>
+      <button type="button" id="btn-search-mode" title="Toggle Principal Variation Search vs plain Alpha-Beta">Mode: PVS</button>
+      <button type="button" id="btn-tt-mode" title="Toggle persisting 1M-entry TT across moves vs clearing per search">TT: Keep</button>
+      <button type="button" id="btn-analyze" class="btn-ivory" title="Search current displayed position without playing a move (A)">Analyze</button>
+      <button type="button" id="btn-stop" class="btn-crimson" disabled>Stop</button>
       <button type="button" id="btn-help" aria-label="Keyboard shortcuts">?</button>
       <div class="status-text" id="status-text">Black to move</div>
     </header>
 
-    <div class="workspace">
+    <!-- MOBILE TABS -->
+    <div class="mob-tabs">
+      <button type="button" class="mob-tab-btn is-active" data-tab="moves">Moves</button>
+      <button type="button" class="mob-tab-btn" data-tab="search">Search</button>
+      <button type="button" class="mob-tab-btn" data-tab="bitboards">Bitboards</button>
+      <button type="button" class="mob-tab-btn" data-tab="benchmark">Benchmark</button>
+    </div>
+
+    <!-- ARENA WORKSPACE -->
+    <div class="workspace" id="workspace-arena">
       <!-- LEFT: Move List -->
       <aside class="panel panel-left" id="panel-left">
         <div class="sec" style="padding: 8px 10px; display:flex; justify-content:space-between; align-items:center;">
-          <span style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;">Moves (1-32)</span>
-          <button type="button" id="btn-resume" class="btn-accent" hidden>Resume</button>
+          <span style="font-family:var(--mono);font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:0.06em;">Moves (1–32)</span>
+          <button type="button" id="btn-resume" class="btn-crimson" style="height:20px;font-size:10px;" hidden>Resume</button>
+        </div>
+        <div class="rev-bar">
+          <button type="button" id="btn-rev-start" title="First ply">|&lt;</button>
+          <button type="button" id="btn-rev-prev" title="Previous ply">&lt;</button>
+          <button type="button" id="btn-rev-next" title="Next ply">&gt;</button>
+          <button type="button" id="btn-rev-end" title="Latest ply">&gt;|</button>
         </div>
         <div class="mv-list" id="mv-list"></div>
         <div class="left-tools">
@@ -408,88 +852,102 @@
             <button type="button" id="btn-toggle-load">Load position</button>
           </div>
           <div class="load-box" id="load-box-wrap" hidden>
-            <textarea id="load-input" placeholder="B:W1,2,3...:B21,22... or 32-char"></textarea>
-            <button type="button" id="btn-apply-load">Apply</button>
+            <textarea id="load-input" placeholder="B:W1,2,3...:B21,22... or 32-char [.bBrR]"></textarea>
+            <div class="load-error" id="load-error" role="alert" aria-live="polite" hidden></div>
+            <button type="button" id="btn-apply-load" class="btn-ivory">Apply FEN</button>
           </div>
         </div>
       </aside>
 
-      <!-- MOBILE TABS -->
-      <div class="mob-tabs">
-        <button type="button" class="mob-tab-btn is-active" data-tab="moves">Moves</button>
-        <button type="button" class="mob-tab-btn" data-tab="search">Search</button>
-        <button type="button" class="mob-tab-btn" data-tab="bitboards">Bitboards</button>
-      </div>
-
-      <!-- CENTER: Board -->
+      <!-- CENTER: Board Hero + Integrated Eval Edge -->
       <main class="center">
         <div class="end-banner" id="end-banner" hidden></div>
-        <div class="cap-row"><span id="cap-top">Black captured x 0</span></div>
-        <div class="board-frame">
-          <div class="coords-files" id="files-top" style="grid-row:1;"></div>
-          <div class="coords-ranks" id="ranks-left" style="grid-column:1;grid-row:2;"></div>
-          <div class="board-wrap" id="board-wrap">
-            <div class="board-grid" id="board-grid" role="grid" aria-label="Checkers board"></div>
-            <svg class="path-svg" id="path-svg" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+        <div class="cap-row"><span id="cap-top">Red: 12 on board · Red lost × 0</span></div>
+        <div class="board-stage">
+          <div class="board-eval-edge" id="board-eval-edge" title="Black-relative evaluation bar">
+            <span class="board-eval-kind" id="board-eval-kind">Static</span>
+            <div class="board-eval-track">
+              <div class="board-eval-fill" id="board-eval-fill"></div>
+              <div class="board-eval-midline"></div>
+            </div>
+            <span class="board-eval-val" id="board-eval-val">+0.00</span>
           </div>
-          <div class="coords-ranks" id="ranks-right" style="grid-column:3;grid-row:2;"></div>
-          <div class="coords-files" id="files-bot" style="grid-row:3;"></div>
+          <div class="board-frame">
+            <div class="coords-files" id="files-top" style="grid-row:1;"></div>
+            <div class="coords-ranks" id="ranks-left" style="grid-column:1;grid-row:2;"></div>
+            <div class="board-wrap" id="board-wrap">
+              <div class="board-grid" id="board-grid" role="grid" aria-label="Checkers board"></div>
+              <svg class="path-svg" id="path-svg" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+            </div>
+            <div class="coords-ranks" id="ranks-right" style="grid-column:3;grid-row:2;"></div>
+            <div class="coords-files" id="files-bot" style="grid-row:3;"></div>
+          </div>
         </div>
-        <div class="cap-row"><span id="cap-bot">Red captured x 0</span></div>
+        <div class="cap-row"><span id="cap-bot">Black: 12 on board · Black lost × 0</span></div>
+        <div class="board-note" id="board-note">Black to move · PVS · Persistent 1M TT</div>
       </main>
 
-      <!-- RIGHT: Analysis -->
+      <!-- RIGHT: Analysis & Bitboards -->
       <aside class="panel panel-right" id="panel-right">
         <div id="sec-search">
           <div class="sec">
             <div class="eval-row">
-              <span style="color:var(--muted);">Eval (Black)</span>
-              <span id="eval-label">+0.00</span>
+              <span style="color:var(--muted);font-size:11px;">Eval History (Black-relative, ±6.0p)</span>
+              <span id="eval-label">+0.00 (Static)</span>
             </div>
-            <div class="eval-track"><div class="eval-fill" id="eval-fill"></div></div>
+            <svg class="spark-svg" id="sparkline-svg" viewBox="0 0 340 68" preserveAspectRatio="none"></svg>
           </div>
 
           <div class="sec">
-            <div class="sec-head"><span>Iterative Deepening</span></div>
-            <table class="search-table">
+            <div class="sec-head">
+              <span>Iterative Deepening</span>
+              <span class="sec-meta" id="search-ctx-label">Static eval</span>
+              <button type="button" class="mini-btn" id="btn-toggle-pv-wrap">Expand PV</button>
+            </div>
+            <table class="search-table" id="search-table">
               <thead>
-                <tr><th>D</th><th>Score</th><th>Nodes</th><th>Time</th><th>PV</th></tr>
+                <tr><th>D</th><th>Score</th><th>Iter.</th><th>Cumul.</th><th>Time</th><th>PV</th></tr>
               </thead>
               <tbody id="search-body"></tbody>
             </table>
           </div>
 
           <div class="sec">
-            <div class="sec-head"><span>Telemetry</span></div>
+            <div class="sec-head">
+              <span>Telemetry &amp; 1M Zobrist TT</span>
+              <button type="button" class="mini-btn" id="btn-clear-tt" title="Reset 1,048,576-entry transposition table">Clear TT</button>
+            </div>
             <table class="tel-table" id="tel-table">
               <tbody>
-                <tr><td>Nodes</td><td id="tel-nodes">—</td></tr>
-                <tr><td>Throughput</td><td id="tel-nps">—</td></tr>
-                <tr><td>Time</td><td id="tel-time">—</td></tr>
-                <tr><td>TT hits</td><td id="tel-tt-hits">—</td></tr>
-                <tr><td>Beta cutoffs</td><td id="tel-cutoffs">—</td></tr>
+                <tr><td>Cumulative nodes</td><td id="tel-nodes">—</td></tr>
+                <tr><td>Throughput (browser)</td><td id="tel-nps">—</td></tr>
+                <tr><td>Elapsed time</td><td id="tel-time">—</td></tr>
+                <tr><td>TT (order · cut / probes)</td><td id="tel-tt-stats">—</td></tr>
+                <tr><td>Search beta cutoffs</td><td id="tel-cutoffs">—</td></tr>
+                <tr><td>TT occupancy (2²⁰ slots)</td><td id="tel-tt-occ">0 / 1,048,576 (0.00%)</td></tr>
               </tbody>
             </table>
-          </div>
-
-          <div class="sec">
-            <div class="sec-head"><span>Eval History</span></div>
-            <svg class="spark-svg" id="sparkline-svg" viewBox="0 0 300 46" preserveAspectRatio="none"></svg>
+            <div class="tel-explain">
+              TT order hit = Zobrist match supplying best move. TT cut = exact/bound return when stored depth ≥ target. Beta cutoffs = child fail-highs (excludes TT cutoffs).
+            </div>
           </div>
         </div>
 
         <div class="sec" id="sec-bitboards">
-          <div class="sec-head"><span>Bitboard Inspector (8x4)</span></div>
+          <div class="sec-head">
+            <span>Bitboard Inspector (8×4, bit = sq−1)</span>
+            <span class="jump-badge" id="bb-jump-badge" hidden>in-jump</span>
+          </div>
           <div class="bb-group">
             <div class="bb-row">
               <span class="bb-label">Black</span>
               <div class="bb-grid" id="bb-grid-b"></div>
-              <span class="bb-hex" id="bb-hex-b">0x00000000</span>
+              <span class="bb-hex" id="bb-hex-b">0xfff00000</span>
             </div>
             <div class="bb-row">
               <span class="bb-label">Red</span>
               <div class="bb-grid" id="bb-grid-r"></div>
-              <span class="bb-hex" id="bb-hex-r">0x00000000</span>
+              <span class="bb-hex" id="bb-hex-r">0x00000fff</span>
             </div>
             <div class="bb-row">
               <span class="bb-label">Kings</span>
@@ -500,43 +958,173 @@
         </div>
       </aside>
     </div>
+
+    <!-- BENCHMARK & PERFT PROOF WORKBENCH -->
+    <section class="bench-view" id="benchmark-view" hidden>
+      <div class="bench-container">
+        <div class="proof-block">
+          <div class="proof-head">
+            <div>
+              <span class="proof-title">1. Live Browser Benchmark &amp; PVS vs Alpha-Beta Ablation</span>
+              <span class="proof-badge is-browser">LIVE JS WEB WORKER</span>
+            </div>
+            <button type="button" id="btn-run-bench" class="btn-crimson">Run Browser Benchmark</button>
+          </div>
+          <p class="proof-sub" id="bench-summary">
+            Fixed 3-position suite, fixed depth (no time limit), 1 warmup + median of 5 timed runs, cold 1,048,576-entry TT per run.
+            Aggregate NPS = Σ(nodes) / Σ(median ms).
+          </p>
+          <div class="table-scroll">
+            <table class="proof-table">
+              <thead>
+                <tr>
+                  <th>Suite Position</th>
+                  <th>PVS Nodes</th>
+                  <th>Alpha-Beta Nodes (Δ%)</th>
+                  <th>PVS Median Time [Min–Max]</th>
+                  <th>Browser NPS</th>
+                  <th>TT Cut / β Cut</th>
+                  <th>TT Occ (Order Hit%)</th>
+                </tr>
+              </thead>
+              <tbody id="bench-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="proof-grid-2">
+          <div class="proof-block">
+            <div class="proof-head">
+              <div>
+                <span class="proof-title">2. Perft Move-Gen Verification</span>
+                <span class="proof-badge is-browser">BROWSER LIVE</span>
+              </div>
+              <button type="button" id="btn-run-perft" class="btn-ivory">Run Perft (D1–D7)</button>
+            </div>
+            <p class="proof-sub">
+              Verifies exact legal move-generation leaf counts from the standard starting position (<code>rrrrrrrrrrrr........bbbbbbbbbbbb</code>, Black to move) against known English Draughts perft values.
+            </p>
+            <div class="table-scroll">
+              <table class="proof-table">
+                <thead>
+                  <tr><th>Depth</th><th>Computed</th><th>Expected</th><th>Time / Rate</th><th>Check</th></tr>
+                </thead>
+                <tbody id="perft-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="proof-block">
+            <div class="proof-head">
+              <div>
+                <span class="proof-title">3. Native C++20 Reference</span>
+                <span class="proof-badge is-native">NATIVE g++ -O3 · NOT BROWSER</span>
+              </div>
+            </div>
+            <p class="proof-sub">
+              Native numbers come from the compiled C++20 binary (<code>bitcheckers.exe --bench</code>), measured separately from this JavaScript Web Worker (1 warmup + median of 7 runs, Windows desktop CPU):
+            </p>
+            <div class="table-scroll">
+              <table class="proof-table">
+                <thead>
+                  <tr><th>Case</th><th>PVS Nodes</th><th>AB Nodes</th><th>Median ms</th><th>Native NPS</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>Opening (D8)</td><td>41,151</td><td>39,733</td><td>29.949 ms</td><td class="hl-cell">1.37M/s</td></tr>
+                  <tr><td>Midgame (D9)</td><td>69,771</td><td>77,284</td><td>40.830 ms</td><td class="hl-cell">1.71M/s</td></tr>
+                  <tr><td>Endgame (D12)</td><td>9,143</td><td>8,858</td><td>2.032 ms</td><td class="hl-cell">4.50M/s</td></tr>
+                  <tr><td><strong>Aggregate</strong></td><td><strong>120,065</strong></td><td><strong>125,875</strong></td><td><strong>72.810 ms</strong></td><td class="hl-cell"><strong>1.65M/s</strong></td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="cli-box">
+              g++ -O3 -std=c++20 -static src/bitcheckers_engine.cpp -o bitcheckers.exe<br>
+              ./bitcheckers.exe --bench &nbsp;&nbsp;# PVS + Alpha-Beta median suite<br>
+              ./bitcheckers.exe --perft 7 # Perft D1..D7 = 7..179,740
+            </div>
+          </div>
+        </div>
+
+        <div class="proof-block">
+          <div class="proof-head">
+            <span class="proof-title">4. Architecture Truth &amp; Counter Definitions</span>
+          </div>
+          <ul class="ledger-list">
+            <li><strong>Evaluation Scope (No ML):</strong> BitCheckers uses a deterministic handcrafted evaluation (Material: man=100cp, king=165cp + 32-square positional weights + advancement bonus). There are zero neural networks, policy/value heads, or ML claims in this engine.</li>
+            <li><strong>TT Capacity &amp; Persistence:</strong> Browser worker allocates a real <code>2²⁰ = 1,048,576</code>-entry direct-mapped TypedArray table (~18 MB; 64-bit split Zobrist keys). In <em>TT: Persist</em> mode, entries persist across moves during a game (and clear on New Game, Load, or Clear TT). Benchmarks clear the TT before each timed run.</li>
+            <li><strong>Counter Disambiguation:</strong> <em>TT Order Hits</em> count hash matches providing a move-ordering hint at any depth; <em>TT Cutoffs</em> count immediate exact/bound returns when <code>storedDepth &gt;= depth</code>; <em>Search Beta Cutoffs</em> count child-loop fail-highs (<code>alpha &gt;= beta</code>), strictly excluding TT cutoffs.</li>
+            <li><strong>Timer Floor Guard:</strong> Browser <code>performance.now()</code> is quantized (~0.1 ms). Single searches completing under <code>0.5 ms</code> display <code>&lt;0.5ms timer floor</code> instead of inflating extrapolated NPS.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
   </div>
 
   <div class="shortcut-sheet" id="shortcut-sheet" hidden>
     <div class="sec-head" style="margin-bottom:6px;"><span>Shortcuts</span></div>
     <div class="shortcut-row"><span>Navigate moves</span><span class="shortcut-key">Left / Right</span></div>
+    <div class="shortcut-row"><span>Analyze position</span><span class="shortcut-key">A</span></div>
     <div class="shortcut-row"><span>New game</span><span class="shortcut-key">N</span></div>
     <div class="shortcut-row"><span>Undo 2-ply</span><span class="shortcut-key">U</span></div>
     <div class="shortcut-row"><span>Flip board</span><span class="shortcut-key">F</span></div>
-    <div class="shortcut-row"><span>Deselect</span><span class="shortcut-key">Esc</span></div>
-    <div class="shortcut-row"><span>Set depth</span><span class="shortcut-key">1-9</span></div>
+    <div class="shortcut-row"><span>Deselect / Close</span><span class="shortcut-key">Esc</span></div>
+    <div class="shortcut-row"><span>Set depth</span><span class="shortcut-key">3-8</span></div>
   </div>
 
   <script type="module">
-    import { applyMove, genMoves, popcnt } from './engine/checkers.js';
-    import { INITIAL_BP, INITIAL_RP, boardToFEN, createInitialState, formatMoveNotation, parseFEN } from './state.js';
-    import { getContinuationDests, getDisplaySnapshot, initDOMCache, render } from './ui/render.js';
+    import { WIN_SCORE, applyMove, evaluate, genMoves, popcnt } from './engine/checkers.js';
+    import {
+      boardToFEN,
+      createInitialState,
+      formatMoveNotation,
+      makeTelemetry,
+      validateFEN,
+    } from './state.js';
+    import {
+      checkGameOutcome,
+      getContinuationDests,
+      getDisplaySnapshot,
+      initDOMCache,
+      render,
+    } from './ui/render.js';
 
     const dom = {
+      btnViewArena: document.getElementById('btn-view-arena'),
+      btnViewBench: document.getElementById('btn-view-bench'),
+      workspaceArena: document.getElementById('workspace-arena'),
+      benchmarkView: document.getElementById('benchmark-view'),
       btnNew: document.getElementById('btn-new'),
       btnUndo: document.getElementById('btn-undo'),
       btnFlip: document.getElementById('btn-flip'),
       btnSide: document.getElementById('btn-side'),
+      btnSearchMode: document.getElementById('btn-search-mode'),
+      btnTtMode: document.getElementById('btn-tt-mode'),
+      btnAnalyze: document.getElementById('btn-analyze'),
       btnStop: document.getElementById('btn-stop'),
       btnHelp: document.getElementById('btn-help'),
       depthSelect: document.getElementById('depth-select'),
       timeSelect: document.getElementById('time-select'),
       statusText: document.getElementById('status-text'),
       btnResume: document.getElementById('btn-resume'),
+      btnRevStart: document.getElementById('btn-rev-start'),
+      btnRevPrev: document.getElementById('btn-rev-prev'),
+      btnRevNext: document.getElementById('btn-rev-next'),
+      btnRevEnd: document.getElementById('btn-rev-end'),
       moveList: document.getElementById('mv-list'),
       btnCopyFen: document.getElementById('btn-copy-fen'),
       btnToggleLoad: document.getElementById('btn-toggle-load'),
       loadBoxWrap: document.getElementById('load-box-wrap'),
       loadInput: document.getElementById('load-input'),
+      loadError: document.getElementById('load-error'),
       btnApplyLoad: document.getElementById('btn-apply-load'),
       endBanner: document.getElementById('end-banner'),
       capTop: document.getElementById('cap-top'),
       capBot: document.getElementById('cap-bot'),
+      boardNote: document.getElementById('board-note'),
+      boardEvalEdge: document.getElementById('board-eval-edge'),
+      boardEvalFill: document.getElementById('board-eval-fill'),
+      boardEvalVal: document.getElementById('board-eval-val'),
+      boardEvalKind: document.getElementById('board-eval-kind'),
       filesTop: document.getElementById('files-top'),
       filesBot: document.getElementById('files-bot'),
       ranksLeft: document.getElementById('ranks-left'),
@@ -545,15 +1133,20 @@
       boardGrid: document.getElementById('board-grid'),
       pathSvg: document.getElementById('path-svg'),
       evalLabel: document.getElementById('eval-label'),
-      evalFill: document.getElementById('eval-fill'),
+      searchCtxLabel: document.getElementById('search-ctx-label'),
+      btnTogglePvWrap: document.getElementById('btn-toggle-pv-wrap'),
+      searchTable: document.getElementById('search-table'),
       searchBody: document.getElementById('search-body'),
+      btnClearTt: document.getElementById('btn-clear-tt'),
       telemetryTable: document.getElementById('tel-table'),
       telNodes: document.getElementById('tel-nodes'),
       telNps: document.getElementById('tel-nps'),
       telTime: document.getElementById('tel-time'),
-      telTtHits: document.getElementById('tel-tt-hits'),
+      telTtStats: document.getElementById('tel-tt-stats'),
       telCutoffs: document.getElementById('tel-cutoffs'),
+      telTtOcc: document.getElementById('tel-tt-occ'),
       sparklineSvg: document.getElementById('sparkline-svg'),
+      bbJumpBadge: document.getElementById('bb-jump-badge'),
       bbGrid_b: document.getElementById('bb-grid-b'),
       bbGrid_r: document.getElementById('bb-grid-r'),
       bbGrid_k: document.getElementById('bb-grid-k'),
@@ -566,6 +1159,11 @@
       secBitboards: document.getElementById('sec-bitboards'),
       mobTabBtns: document.querySelectorAll('.mob-tab-btn'),
       shortcutSheet: document.getElementById('shortcut-sheet'),
+      btnRunBench: document.getElementById('btn-run-bench'),
+      btnRunPerft: document.getElementById('btn-run-perft'),
+      benchSummary: document.getElementById('bench-summary'),
+      benchBody: document.getElementById('bench-body'),
+      perftBody: document.getElementById('perft-body'),
     };
 
     let state = createInitialState();
@@ -576,113 +1174,263 @@
       if (worker) worker.terminate();
       worker = new Worker('./engine/worker.js', { type: 'module' });
       worker.onmessage = onWorkerMessage;
+      state.ttStats = { ...state.ttStats, occupied: 0, occupancyPct: 0 };
     }
     spawnWorker();
 
-    function finishSearchWithMove(bestMv, data) {
+    function cloneSearchRows(rows) {
+      return (rows || []).map(r => ({ ...r, pv: r.pv ? [...r.pv] : [] }));
+    }
+
+    let illegalTimer = null;
+    function flashIllegal(sq, reason = 'Illegal move') {
+      if (sq >= 0) state.flashIllegalSq = sq;
+      state.illegalHint = reason;
+      render(state, dom);
+      clearTimeout(illegalTimer);
+      illegalTimer = setTimeout(() => {
+        state.flashIllegalSq = -1;
+        state.illegalHint = '';
+        render(state, dom);
+      }, 1500);
+    }
+
+    function finishMoveSearch(bestMv, data) {
       state.searching = false;
+      state.searchMode = null;
       if (bestMv) {
         const scoreCp = state.side === 0 ? data.score : -data.score;
-        commitMove(bestMv, scoreCp);
+        const rowsCopy = cloneSearchRows(state.searchRows);
+        const searchTel = { ...state.telemetry, evalKind: 'search', scoreCp };
+        const ctx = `Search D${data.depth || state.depth} @ ply ${state.history.length - 1} → ${formatMoveNotation(bestMv)}`;
+        commitMove(bestMv, scoreCp, {
+          searchRows: rowsCopy,
+          searchContext: ctx,
+          telemetry: searchTel,
+        });
         state.flashTelemetry = true;
         setTimeout(() => { state.flashTelemetry = false; render(state, dom); }, 180);
       }
       render(state, dom);
     }
 
+    function finishAnalyzeSearch(data) {
+      state.searching = false;
+      const ply = state.searchTargetPly;
+      const target = state.history[ply];
+      state.searchMode = null;
+      if (target) {
+        const scoreCp = target.side === 0 ? data.score : -data.score;
+        const telCopy = { ...state.telemetry, evalKind: 'analysis', scoreCp };
+        const ctx = `Analysis D${data.depth || state.depth} @ ply ${ply} (${target.side === 0 ? 'Black' : 'Red'})`;
+        state.searchContext = ctx;
+        state.telemetry = telCopy;
+        target.scoreCp = scoreCp;
+        target.searchRows = cloneSearchRows(state.searchRows);
+        target.searchContext = ctx;
+        target.telemetry = { ...telCopy };
+        state.evalHistory[ply] = scoreCp;
+      }
+      state.flashTelemetry = true;
+      setTimeout(() => { state.flashTelemetry = false; render(state, dom); }, 180);
+      render(state, dom);
+    }
+
     function onWorkerMessage(e) {
       const d = e.data;
+      if (d.type === 'tt_cleared') {
+        if (d.tt) state.ttStats = d.tt;
+        render(state, dom);
+        return;
+      }
+      if (d.type === 'bench_progress') {
+        state.benchmark.progressText = `Running ${d.currentCase} (${d.completed}/${d.total})...`;
+        render(state, dom);
+        return;
+      }
+      if (d.type === 'bench_done') {
+        state.benchmark.running = false;
+        state.benchmark.progressText = '';
+        state.benchmark.data = d;
+        if (d.tt) state.ttStats = d.tt;
+        render(state, dom);
+        return;
+      }
+      if (d.type === 'perft_progress') {
+        state.perft.progressText = `Perft D${d.depth}/${d.total}...`;
+        render(state, dom);
+        return;
+      }
+      if (d.type === 'perft_done') {
+        state.perft.running = false;
+        state.perft.progressText = '';
+        state.perft.rows = d.rows;
+        render(state, dom);
+        return;
+      }
+
       if (d.id !== state.searchId) return;
-      const scoreCp = state.side === 0 ? d.score : -d.score;
+      const targetSnap = d.mode === 'analyze'
+        ? (state.history[state.searchTargetPly] || state)
+        : state;
+      const scoreCp = targetSnap.side === 0 ? d.score : -d.score;
 
       if (d.type === 'depth') {
         state.searchRows.push({
           depth: d.depth,
           score: scoreCp,
+          iterNodes: d.iterNodes,
+          iterMs: d.iterMs,
           nodes: d.nodes,
           ms: d.ms,
           pv: d.pv || [],
+          pvSource: d.pvSource || 'PV',
         });
         state.latestBestMv = d.bestMv;
         state.telemetry = {
+          depth: d.depth,
           nodes: d.nodes,
+          qnodes: d.qnodes,
           nps: d.nps,
           ms: d.ms,
+          subMs: d.subMs,
+          ttProbes: d.ttProbes,
+          ttOrderHits: d.ttOrderHits,
           ttHits: d.ttHits,
+          ttCutoffs: d.ttCutoffs,
           cutoffs: d.cutoffs,
+          pvsResearches: d.pvsResearches,
           scoreCp,
+          evalKind: d.mode === 'analyze' ? 'analysis' : 'search',
+          usePvs: d.usePvs,
         };
+        if (d.tt) state.ttStats = d.tt;
+        if (d.mode === 'analyze') {
+          state.searchContext = `Analyzing D${d.depth} @ ply ${state.searchTargetPly}...`;
+        } else {
+          state.searchContext = `Searching D${d.depth} @ ply ${state.history.length - 1}...`;
+        }
         render(state, dom);
       } else if (d.type === 'done') {
-        finishSearchWithMove(d.bestMv || state.latestBestMv, d);
+        if (d.tt) state.ttStats = d.tt;
+        if (d.mode === 'analyze') {
+          finishAnalyzeSearch(d);
+        } else {
+          finishMoveSearch(d.bestMv || state.latestBestMv, d);
+        }
       }
     }
 
-    function startEngineSearch() {
-      if (state.gameOverText) return;
+    function startEngineSearch(mode = 'move') {
+      if (state.benchmark.running || state.perft.running) return;
+      const targetPly = mode === 'analyze' ? state.viewPly : (state.history.length - 1);
+      const targetSnap = state.history[targetPly] || state;
+      const outcome = checkGameOutcome(targetSnap.bp, targetSnap.rp, targetSnap.kings, targetSnap.side);
+      if (outcome) return;
+
       state.searching = true;
+      state.searchMode = mode;
+      state.searchTargetPly = targetPly;
       state.searchId++;
       state.searchRows = [];
       state.latestBestMv = null;
+      state.illegalHint = '';
+      state.searchContext = mode === 'analyze'
+        ? `Analyzing ply ${targetPly} (${targetSnap.side === 0 ? 'Black' : 'Red'})...`
+        : `Searching ply ${targetPly} (${targetSnap.side === 0 ? 'Black' : 'Red'})...`;
       render(state, dom);
+
       worker.postMessage({
+        type: 'search',
         id: state.searchId,
-        bp: state.bp,
-        rp: state.rp,
-        kings: state.kings,
-        side: state.side,
+        mode,
+        bp: targetSnap.bp,
+        rp: targetSnap.rp,
+        kings: targetSnap.kings,
+        side: targetSnap.side,
         maxDepth: state.depth,
         thinkTimeMs: state.thinkTimeMs,
+        usePvs: state.usePvs,
+        persistTT: state.persistTT,
       });
     }
 
-    function checkGameOver(bp, rp, side) {
-      if (bp === 0) return 'Red wins: Black has no pieces';
-      if (rp === 0) return 'Black wins: Red has no pieces';
-      if (genMoves(bp, rp, state.kings, side, false).length === 0) {
-        return side === 0 ? 'Red wins: no legal moves' : 'Black wins: no legal moves';
-      }
-      return '';
-    }
+    function commitMove(mv, overrideScoreCp = null, snapshotMeta = null) {
+      const moverSide = state.side;
+      const [nbp, nrp, nkings] = applyMove(state.bp, state.rp, state.kings, moverSide, mv);
+      const nextSide = moverSide ^ 1;
+      const outcome = checkGameOutcome(nbp, nrp, nkings, nextSide);
 
-    function commitMove(mv, scoreCp = state.telemetry.scoreCp) {
-      const [nbp, nrp, nkings] = applyMove(state.bp, state.rp, state.kings, state.side, mv);
+      let scoreCp;
+      let evalKind;
+      if (outcome) {
+        scoreCp = moverSide === 0 ? WIN_SCORE : -WIN_SCORE;
+        evalKind = 'terminal';
+      } else if (overrideScoreCp !== null) {
+        scoreCp = overrideScoreCp;
+        evalKind = snapshotMeta?.telemetry?.evalKind || 'search';
+      } else {
+        scoreCp = evaluate(nbp, nrp, nkings, 0); // Black-relative static eval
+        evalKind = 'static';
+      }
+
+      const notation = formatMoveNotation(mv);
+      const lastMove = { src: mv.src, dst: mv.dst, path: mv.path };
+      const rows = snapshotMeta ? snapshotMeta.searchRows : [];
+      const ctx = outcome
+        ? outcome
+        : (snapshotMeta ? snapshotMeta.searchContext : `Static eval (after ${notation})`);
+      const tel = snapshotMeta
+        ? { ...snapshotMeta.telemetry, scoreCp, evalKind: outcome ? 'terminal' : evalKind }
+        : makeTelemetry(scoreCp, evalKind);
+
       state.bp = nbp;
       state.rp = nrp;
       state.kings = nkings;
-      state.side ^= 1;
+      state.side = nextSide;
       state.selectedSq = -1;
       state.multiJumpState = null;
-      state.lastMove = { src: mv.src, dst: mv.dst, path: mv.path };
+      state.lastMove = lastMove;
+      state.searchRows = cloneSearchRows(rows);
+      state.searchContext = ctx;
+      state.telemetry = { ...tel };
       state.evalHistory.push(scoreCp);
       state.history.push({
         bp: nbp,
         rp: nrp,
         kings: nkings,
-        side: state.side,
+        side: nextSide,
         move: mv,
-        notation: formatMoveNotation(mv),
+        lastMove,
+        notation,
         scoreCp,
+        staticCp: evaluate(nbp, nrp, nkings, 0),
+        searchRows: cloneSearchRows(rows),
+        searchContext: ctx,
+        telemetry: { ...tel },
       });
       state.viewPly = state.history.length - 1;
-      state.gameOverText = checkGameOver(nbp, nrp, state.side);
-      state.statusText = state.gameOverText ? state.gameOverText : (state.side === 0 ? 'Black to move' : 'Red to move');
-    }
-
-    function flashIllegal(sq) {
-      state.flashIllegalSq = sq;
-      render(state, dom);
-      setTimeout(() => {
-        if (state.flashIllegalSq === sq) {
-          state.flashIllegalSq = -1;
-          render(state, dom);
-        }
-      }, 150);
     }
 
     function tryStepOrComplete(sq) {
       const snap = getDisplaySnapshot(state);
-      if (snap.isReview || state.gameOverText || state.searching || state.side !== state.humanSide) return;
+      if (snap.isReview) {
+        flashIllegal(sq, 'In review mode — click Resume or >| to play.');
+        return;
+      }
+      if (checkGameOutcome(state.bp, state.rp, state.kings, state.side)) {
+        flashIllegal(sq, 'Game over — start New Game or Undo.');
+        return;
+      }
+      if (state.searching) {
+        flashIllegal(-1, 'Engine is searching — click Stop first.');
+        return;
+      }
+      if (state.side !== state.humanSide) {
+        flashIllegal(sq, 'Wait for engine turn.');
+        return;
+      }
+
       const legal = genMoves(state.bp, state.rp, state.kings, state.side, false);
 
       // Continuing a multi-jump
@@ -690,7 +1438,7 @@
         const cont = getContinuationDests(state, snap);
         const step = cont.find(c => c.dst === sq);
         if (!step) {
-          flashIllegal(sq);
+          flashIllegal(sq, 'Must continue multi-jump with the active piece.');
           return;
         }
         const nextCap = (state.multiJumpState.capMask | step.midM) >>> 0;
@@ -709,33 +1457,35 @@
             { src: state.multiJumpState.origSrc, dst: step.dst, cap: nextCap, promo, path: nextPath };
           commitMove(matched);
           render(state, dom);
-          if (!state.gameOverText) startEngineSearch();
+          if (!checkGameOutcome(state.bp, state.rp, state.kings, state.side)) startEngineSearch('move');
         } else {
+          state.illegalHint = '';
           render(state, dom);
         }
         return;
       }
 
       const mine = state.side === 0 ? state.bp : state.rp;
+      const opp = state.side === 0 ? state.rp : state.bp;
       const m = (1 << sq) >>> 0;
       if (mine & m) {
         if (legal.some(mv => mv.src === sq)) {
           state.selectedSq = sq;
+          state.illegalHint = '';
           render(state, dom);
         } else {
-          flashIllegal(sq);
+          const mustCap = legal.length > 0 && legal[0].cap !== 0;
+          flashIllegal(sq, mustCap ? 'Capture required — select a highlighted capturing piece.' : 'Piece has no legal moves.');
         }
         return;
       }
 
       if (state.selectedSq >= 0) {
-        // Direct match (quiet move or 1-jump or full drag to final dst)
         const fullMatch = legal.find(mv => mv.src === state.selectedSq && mv.dst === sq);
         const partialFirst = legal.find(mv => mv.src === state.selectedSq && mv.cap && mv.path && mv.path[0] === sq);
 
         if (partialFirst && (!fullMatch || partialFirst.path.length > 1)) {
           const isK = (state.kings & ((1 << state.selectedSq) >>> 0)) !== 0;
-          // Find mid square for first hop
           const snap2 = getDisplaySnapshot(state);
           state.multiJumpState = { origSrc: state.selectedSq, curSq: state.selectedSq, capMask: 0, path: [], isKing: isK };
           const cont = getContinuationDests(state, snap2);
@@ -746,8 +1496,9 @@
             if (more.length === 0 && fullMatch) {
               commitMove(fullMatch);
               render(state, dom);
-              if (!state.gameOverText) startEngineSearch();
+              if (!checkGameOutcome(state.bp, state.rp, state.kings, state.side)) startEngineSearch('move');
             } else {
+              state.illegalHint = '';
               render(state, dom);
             }
             return;
@@ -758,10 +1509,12 @@
         if (fullMatch) {
           commitMove(fullMatch);
           render(state, dom);
-          if (!state.gameOverText) startEngineSearch();
+          if (!checkGameOutcome(state.bp, state.rp, state.kings, state.side)) startEngineSearch('move');
         } else {
-          flashIllegal(sq);
+          flashIllegal(sq, `Illegal destination sq ${sq + 1}.`);
         }
+      } else {
+        flashIllegal(sq, (opp & m) ? 'Opponent piece — select your own piece.' : 'Select one of your pieces first.');
       }
     }
 
@@ -769,17 +1522,23 @@
     let dragInfo = null;
     dom.boardGrid.addEventListener('pointerdown', (e) => {
       const cell = e.target.closest('.sq-dark');
-      if (!cell) return;
+      if (!cell) {
+        const lightCell = e.target.closest('.sq-light');
+        if (lightCell) flashIllegal(-1, 'Pieces only move on dark squares.');
+        return;
+      }
       const sq = parseInt(cell.dataset.sq, 10);
       if (isNaN(sq) || sq < 0) return;
 
       const snap = getDisplaySnapshot(state);
-      const interactive = !snap.isReview && !state.gameOverText && !state.searching && state.side === state.humanSide;
+      const outcome = checkGameOutcome(state.bp, state.rp, state.kings, state.side);
+      const interactive = !snap.isReview && !outcome && !state.searching && state.side === state.humanSide;
       const mine = state.side === 0 ? state.bp : state.rp;
       if (interactive && !state.multiJumpState && (mine & ((1 << sq) >>> 0))) {
         const legal = genMoves(state.bp, state.rp, state.kings, state.side, false);
         if (legal.some(mv => mv.src === sq)) {
           state.selectedSq = sq;
+          state.illegalHint = '';
           render(state, dom);
           const pieceEl = cell.querySelector('.piece');
           if (pieceEl) {
@@ -814,16 +1573,32 @@
       if (cell) {
         const dstSq = parseInt(cell.dataset.sq, 10);
         if (!isNaN(dstSq) && dstSq >= 0 && dstSq !== srcSq) tryStepOrComplete(dstSq);
+      } else if (el && el.closest('.sq-light')) {
+        flashIllegal(-1, 'Pieces only move on dark squares.');
       }
     });
 
-    function newGame(keepSide = true) {
-      if (state.searching) spawnWorker();
-      const prev = { depth: state.depth, thinkTimeMs: state.thinkTimeMs, flipped: state.flipped, humanSide: state.humanSide };
+    function newGame(keepSettings = true) {
+      if (state.searching || state.benchmark.running || state.perft.running) spawnWorker();
+      else worker.postMessage({ type: 'clearTT' });
+      const prev = {
+        depth: state.depth,
+        thinkTimeMs: state.thinkTimeMs,
+        flipped: state.flipped,
+        humanSide: state.humanSide,
+        usePvs: state.usePvs,
+        persistTT: state.persistTT,
+        viewMode: state.viewMode,
+        activeTab: state.activeTab,
+        benchmark: state.benchmark,
+        perft: state.perft,
+      };
       state = createInitialState();
-      if (keepSide) Object.assign(state, prev);
+      if (keepSettings) Object.assign(state, prev);
+      state.benchmark.running = false;
+      state.perft.running = false;
       render(state, dom);
-      if (state.humanSide === 1) startEngineSearch();
+      if (state.humanSide === 1) startEngineSearch('move');
     }
 
     function undoTwoPlies() {
@@ -839,13 +1614,31 @@
       state.viewPly = state.history.length - 1;
       state.selectedSq = -1;
       state.multiJumpState = null;
-      state.lastMove = last.move ? { src: last.move.src, dst: last.move.dst, path: last.move.path } : null;
-      state.gameOverText = '';
-      state.statusText = state.side === 0 ? 'Black to move' : 'Red to move';
+      state.illegalHint = '';
+      state.lastMove = last.lastMove || null;
+      state.searchRows = cloneSearchRows(last.searchRows);
+      state.searchContext = last.searchContext || 'Static eval';
+      state.telemetry = { ...(last.telemetry || makeTelemetry(last.scoreCp || 0, 'static')) };
+      render(state, dom);
+    }
+
+    function setViewPly(ply) {
+      const clamped = Math.max(0, Math.min(state.history.length - 1, ply));
+      if (state.searching && state.searchMode === 'analyze') {
+        spawnWorker();
+        state.searching = false;
+        state.searchMode = null;
+      }
+      state.viewPly = clamped;
+      state.selectedSq = -1;
+      state.multiJumpState = null;
+      state.illegalHint = '';
       render(state, dom);
     }
 
     // Controls
+    dom.btnViewArena.onclick = () => { state.viewMode = 'arena'; render(state, dom); };
+    dom.btnViewBench.onclick = () => { state.viewMode = 'benchmark'; render(state, dom); };
     dom.btnNew.onclick = () => newGame(true);
     dom.btnUndo.onclick = undoTwoPlies;
     dom.btnFlip.onclick = () => { state.flipped = !state.flipped; render(state, dom); };
@@ -854,24 +1647,69 @@
       state.flipped = state.humanSide === 1;
       newGame(true);
     };
+    dom.btnSearchMode.onclick = () => {
+      state.usePvs = !state.usePvs;
+      render(state, dom);
+    };
+    dom.btnTtMode.onclick = () => {
+      state.persistTT = !state.persistTT;
+      if (!state.persistTT) worker.postMessage({ type: 'clearTT' });
+      render(state, dom);
+    };
+    dom.btnClearTt.onclick = () => {
+      if (!state.searching) worker.postMessage({ type: 'clearTT' });
+    };
+    dom.btnAnalyze.onclick = () => {
+      if (!state.searching) startEngineSearch('analyze');
+    };
+    dom.btnTogglePvWrap.onclick = () => {
+      state.pvExpanded = !state.pvExpanded;
+      render(state, dom);
+    };
     dom.depthSelect.onchange = () => { state.depth = parseInt(dom.depthSelect.value, 10); };
     dom.timeSelect.onchange = () => { state.thinkTimeMs = parseInt(dom.timeSelect.value, 10); };
     dom.btnStop.onclick = () => {
       if (!state.searching) return;
+      const mode = state.searchMode;
       spawnWorker();
-      const mv = state.latestBestMv || genMoves(state.bp, state.rp, state.kings, state.side, false)[0];
-      finishSearchWithMove(mv, { score: state.side === 0 ? state.telemetry.scoreCp : -state.telemetry.scoreCp });
+      if (mode === 'analyze') {
+        state.searching = false;
+        state.searchMode = null;
+        if (state.searchRows.length > 0) {
+          const lastRow = state.searchRows[state.searchRows.length - 1];
+          const target = state.history[state.searchTargetPly];
+          if (target) {
+            target.searchRows = cloneSearchRows(state.searchRows);
+            target.telemetry = { ...state.telemetry };
+            target.scoreCp = state.telemetry.scoreCp;
+            state.evalHistory[state.searchTargetPly] = state.telemetry.scoreCp;
+            state.searchContext = `Analysis stopped @ D${lastRow.depth}`;
+            target.searchContext = state.searchContext;
+          }
+        } else {
+          const target = state.history[state.searchTargetPly];
+          if (target) state.searchContext = target.searchContext;
+        }
+        render(state, dom);
+      } else {
+        const mv = state.latestBestMv || genMoves(state.bp, state.rp, state.kings, state.side, false)[0];
+        finishMoveSearch(mv, {
+          depth: state.telemetry.depth || 1,
+          score: state.side === 0 ? state.telemetry.scoreCp : -state.telemetry.scoreCp,
+        });
+      }
     };
     dom.btnHelp.onclick = () => { state.showShortcuts = !state.showShortcuts; render(state, dom); };
-    dom.btnResume.onclick = () => { state.viewPly = state.history.length - 1; render(state, dom); };
+    dom.btnResume.onclick = () => setViewPly(state.history.length - 1);
+    dom.btnRevStart.onclick = () => setViewPly(0);
+    dom.btnRevPrev.onclick = () => setViewPly(state.viewPly - 1);
+    dom.btnRevNext.onclick = () => setViewPly(state.viewPly + 1);
+    dom.btnRevEnd.onclick = () => setViewPly(state.history.length - 1);
 
     dom.moveList.addEventListener('click', (e) => {
       const btn = e.target.closest('.mv-btn');
       if (!btn) return;
-      state.viewPly = parseInt(btn.dataset.ply, 10);
-      state.selectedSq = -1;
-      state.multiJumpState = null;
-      render(state, dom);
+      setViewPly(parseInt(btn.dataset.ply, 10));
     });
 
     dom.btnCopyFen.onclick = () => {
@@ -881,38 +1719,108 @@
       dom.btnCopyFen.textContent = 'Copied';
       setTimeout(() => { dom.btnCopyFen.textContent = 'Copy PDN/FEN'; }, 1000);
     };
-    dom.btnToggleLoad.onclick = () => { state.showLoadBox = !state.showLoadBox; render(state, dom); };
+    dom.btnToggleLoad.onclick = () => {
+      state.showLoadBox = !state.showLoadBox;
+      state.loadError = '';
+      render(state, dom);
+    };
+    dom.loadInput.addEventListener('input', () => {
+      if (state.loadError) {
+        state.loadError = '';
+        render(state, dom);
+      }
+    });
     dom.btnApplyLoad.onclick = () => {
-      const parsed = parseFEN(dom.loadInput.value);
-      if (!parsed) return;
-      if (state.searching) spawnWorker();
-      state.bp = parsed.bp;
-      state.rp = parsed.rp;
-      state.kings = parsed.kings;
-      state.side = parsed.side;
+      const res = validateFEN(dom.loadInput.value);
+      if (!res.ok) {
+        state.loadError = res.error;
+        render(state, dom);
+        return;
+      }
+      if (state.searching || state.benchmark.running || state.perft.running) spawnWorker();
+      else worker.postMessage({ type: 'clearTT' });
+
+      state.bp = res.bp;
+      state.rp = res.rp;
+      state.kings = res.kings;
+      state.side = res.side;
+      state.initialCounts = { b: popcnt(res.bp), r: popcnt(res.rp) };
       state.selectedSq = -1;
       state.multiJumpState = null;
-      state.history = [{ bp: state.bp, rp: state.rp, kings: state.kings, side: state.side, move: null, notation: 'Loaded', scoreCp: 0 }];
-      state.evalHistory = [0];
-      state.viewPly = 0;
+      state.lastMove = null;
+      state.latestBestMv = null;
+      state.illegalHint = '';
+      state.loadError = '';
       state.showLoadBox = false;
-      state.gameOverText = checkGameOver(state.bp, state.rp, state.side);
+      state.benchmark.running = false;
+      state.perft.running = false;
+
+      const outcome = checkGameOutcome(state.bp, state.rp, state.kings, state.side);
+      const staticCp = evaluate(state.bp, state.rp, state.kings, 0);
+      const initCp = outcome
+        ? (state.side === 0 ? -WIN_SCORE : WIN_SCORE) // side to move lost
+        : staticCp;
+      const evalKind = outcome ? 'terminal' : 'static';
+      const ctx = outcome || 'Static eval (Loaded position)';
+      const initTel = makeTelemetry(initCp, evalKind);
+
+      state.searchRows = [];
+      state.searchContext = ctx;
+      state.telemetry = { ...initTel };
+      state.evalHistory = [initCp];
+      state.history = [{
+        bp: state.bp,
+        rp: state.rp,
+        kings: state.kings,
+        side: state.side,
+        move: null,
+        lastMove: null,
+        notation: 'Loaded',
+        scoreCp: initCp,
+        staticCp,
+        searchRows: [],
+        searchContext: ctx,
+        telemetry: { ...initTel },
+      }];
+      state.viewPly = 0;
       render(state, dom);
-      if (!state.gameOverText && state.side !== state.humanSide) startEngineSearch();
+      if (!outcome && state.side !== state.humanSide) startEngineSearch('move');
+    };
+
+    dom.btnRunBench.onclick = () => {
+      if (state.searching || state.benchmark.running || state.perft.running) return;
+      state.benchmark.running = true;
+      state.benchmark.progressText = 'Warming up...';
+      render(state, dom);
+      worker.postMessage({ type: 'benchmark', id: ++state.searchId, runs: 5, warmup: 1 });
+    };
+
+    dom.btnRunPerft.onclick = () => {
+      if (state.searching || state.benchmark.running || state.perft.running) return;
+      state.perft.running = true;
+      state.perft.progressText = 'Running D1–D7...';
+      render(state, dom);
+      worker.postMessage({ type: 'perft', id: ++state.searchId, maxDepth: 7 });
     };
 
     for (const btn of dom.mobTabBtns) {
-      btn.onclick = () => { state.activeTab = btn.dataset.tab; render(state, dom); };
+      btn.onclick = () => {
+        const tab = btn.dataset.tab;
+        state.activeTab = tab;
+        state.viewMode = tab === 'benchmark' ? 'benchmark' : 'arena';
+        render(state, dom);
+      };
     }
 
     window.addEventListener('keydown', (e) => {
       if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
-      if (e.key === 'ArrowLeft') { if (state.viewPly > 0) { state.viewPly--; render(state, dom); } }
-      else if (e.key === 'ArrowRight') { if (state.viewPly < state.history.length - 1) { state.viewPly++; render(state, dom); } }
+      if (e.key === 'ArrowLeft') setViewPly(state.viewPly - 1);
+      else if (e.key === 'ArrowRight') setViewPly(state.viewPly + 1);
       else if (e.key === 'n' || e.key === 'N') newGame(true);
       else if (e.key === 'u' || e.key === 'U') undoTwoPlies();
       else if (e.key === 'f' || e.key === 'F') { state.flipped = !state.flipped; render(state, dom); }
-      else if (e.key === 'Escape') { state.selectedSq = -1; state.multiJumpState = null; state.showShortcuts = false; render(state, dom); }
+      else if (e.key === 'a' || e.key === 'A') { if (!state.searching) startEngineSearch('analyze'); }
+      else if (e.key === 'Escape') { state.selectedSq = -1; state.multiJumpState = null; state.showShortcuts = false; state.illegalHint = ''; render(state, dom); }
       else if (e.key === '?') { state.showShortcuts = !state.showShortcuts; render(state, dom); }
       else if (/^[3-8]$/.test(e.key)) { state.depth = parseInt(e.key, 10); render(state, dom); }
     });

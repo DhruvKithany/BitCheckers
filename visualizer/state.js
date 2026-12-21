@@ -1,4 +1,7 @@
-// Single plain state object + notation / FEN helpers for BitCheckers
+import { TT_SIZE, evaluate, popcnt } from './engine/checkers.js';
+
+export const INITIAL_BP = 0xFFF00000 >>> 0;
+export const INITIAL_RP = 0x00000FFF >>> 0;
 
 export function formatMoveNotation(mv) {
   if (!mv) return '';
@@ -22,47 +25,149 @@ export function boardToFEN(bp, rp, kings, side) {
   return `${sideChar}:W${wList.join(',')}:B${bList.join(',')}`;
 }
 
-export function parseFEN(text) {
-  const s = text.trim();
-  // Support 32-char compact format (e.g. "rrrrrrrrrrrr........bbbbbbbbbbbb") OR PDN/FEN "B:W1,2...:B21,22..."
-  if (/^[.bBrR]{32}$/.test(s)) {
+export function validateFEN(text) {
+  const s = (text || '').trim();
+  if (!s) {
+    return { ok: false, error: 'Enter a PDN/FEN string (B:W...:B...) or 32-char board.' };
+  }
+
+  // 1) Compact 32-char format (optionally followed by " b" or " r" side-to-move)
+  if (/^[.bBrR]+(?:\s+[a-zA-Z]+)?$/.test(s) && !s.includes(':')) {
+    const parts = s.split(/\s+/);
+    const boardPart = parts[0];
+    if (boardPart.length !== 32) {
+      return { ok: false, error: `32-char board must have exactly 32 squares (got ${boardPart.length}).` };
+    }
+    let side = 0;
+    if (parts.length > 1) {
+      const sc = parts[1].toUpperCase();
+      if (sc === 'B') side = 0;
+      else if (sc === 'R' || sc === 'W') side = 1;
+      else return { ok: false, error: `Invalid side '${parts[1]}' after 32-char board (use b or r).` };
+    }
     let bp = 0, rp = 0, kings = 0;
     for (let i = 0; i < 32; i++) {
       const m = (1 << i) >>> 0;
-      if (s[i] === 'b') bp |= m;
-      else if (s[i] === 'B') { bp |= m; kings |= m; }
-      else if (s[i] === 'r') rp |= m;
-      else if (s[i] === 'R') { rp |= m; kings |= m; }
+      const ch = boardPart[i];
+      if (ch === 'b') bp = (bp | m) >>> 0;
+      else if (ch === 'B') { bp = (bp | m) >>> 0; kings = (kings | m) >>> 0; }
+      else if (ch === 'r') rp = (rp | m) >>> 0;
+      else if (ch === 'R') { rp = (rp | m) >>> 0; kings = (kings | m) >>> 0; }
     }
-    return { bp: bp >>> 0, rp: rp >>> 0, kings: kings >>> 0, side: 0 };
+    const bCnt = popcnt(bp), rCnt = popcnt(rp);
+    if (bCnt === 0 || rCnt === 0) {
+      return { ok: false, error: `Each side needs 1–12 pieces (got Black: ${bCnt}, Red: ${rCnt}).` };
+    }
+    if (bCnt > 12) return { ok: false, error: `Black has ${bCnt} pieces (max 12 per side).` };
+    if (rCnt > 12) return { ok: false, error: `Red has ${rCnt} pieces (max 12 per side).` };
+    return { ok: true, bp, rp, kings, side };
   }
-  const m = s.match(/^([BW]):(?:W([^:]*))?:(?:B([^:]*))?$/i);
-  if (!m) return null;
+
+  // 2) PDN / FEN format: B:W1,2,...:B21,22,... (or W:...)
+  const segs = s.split(':');
+  if (segs.length !== 3) {
+    return { ok: false, error: 'Invalid FEN format. Expected S:W...:B... (e.g. B:W1,2:B21,22) or 32 chars [.bBrR].' };
+  }
+  const sideSeg = segs[0].trim().toUpperCase();
+  if (sideSeg !== 'B' && sideSeg !== 'W') {
+    return { ok: false, error: `Invalid side '${segs[0].trim() || '?'}'. Use B (Black) or W (White/Red).` };
+  }
+  const side = sideSeg === 'B' ? 0 : 1;
+
   let bp = 0, rp = 0, kings = 0;
-  const side = m[1].toUpperCase() === 'B' ? 0 : 1;
-  const addList = (str, isBlack) => {
-    if (!str) return;
-    for (const part of str.split(',')) {
-      const t = part.trim();
-      if (!t) continue;
-      const isK = t[0].toUpperCase() === 'K';
-      const num = parseInt(isK ? t.slice(1) : t, 10);
-      if (isNaN(num) || num < 1 || num > 32) continue;
-      const mask = (1 << (num - 1)) >>> 0;
-      if (isBlack) bp |= mask;
-      else rp |= mask;
-      if (isK) kings |= mask;
+  let seenW = false, seenB = false;
+
+  const parseSideGroup = (seg) => {
+    const raw = seg.trim();
+    if (!raw) return 'Empty piece group (expected W... or B...).';
+    const tag = raw[0].toUpperCase();
+    if (tag !== 'W' && tag !== 'B') {
+      return `Invalid piece group '${raw}' (expected W... for Red or B... for Black).`;
     }
+    const isBlack = tag === 'B';
+    if (isBlack && seenB) return 'Duplicate B: group in FEN.';
+    if (!isBlack && seenW) return 'Duplicate W: group in FEN.';
+    if (isBlack) seenB = true;
+    else seenW = true;
+
+    const listStr = raw.slice(1).trim();
+    if (!listStr) return null;
+
+    const tokens = listStr.split(',');
+    for (const tok of tokens) {
+      const t = tok.trim();
+      if (!t) return `Empty square token in ${tag}: list (remove extra commas).`;
+      const m = t.match(/^(K?)(\d+)$/i);
+      if (!m) {
+        return `Invalid square token '${t}' in ${tag}: (expected 1..32 or K1..K32).`;
+      }
+      const isK = m[1].length > 0;
+      const num = parseInt(m[2], 10);
+      if (num < 1 || num > 32) {
+        return `Square '${t}' out of range (must be 1..32).`;
+      }
+      const mask = (1 << (num - 1)) >>> 0;
+      if (isBlack) {
+        if (bp & mask) return `Duplicate square ${num} in Black (B) pieces.`;
+        bp = (bp | mask) >>> 0;
+      } else {
+        if (rp & mask) return `Duplicate square ${num} in Red/White (W) pieces.`;
+        rp = (rp | mask) >>> 0;
+      }
+      if (isK) kings = (kings | mask) >>> 0;
+    }
+    return null;
   };
-  addList(m[2], false);
-  addList(m[3], true);
-  return { bp: bp >>> 0, rp: rp >>> 0, kings: kings >>> 0, side };
+
+  const err1 = parseSideGroup(segs[1]);
+  if (err1) return { ok: false, error: err1 };
+  const err2 = parseSideGroup(segs[2]);
+  if (err2) return { ok: false, error: err2 };
+
+  const overlap = (bp & rp) >>> 0;
+  if (overlap !== 0) {
+    const sq1 = 1 + (31 - Math.clz32(overlap & -overlap));
+    return { ok: false, error: `Overlap on square ${sq1}: occupied by both Black and Red.` };
+  }
+
+  const bCnt = popcnt(bp), rCnt = popcnt(rp);
+  if (bCnt === 0 || rCnt === 0) {
+    return { ok: false, error: `Each side needs 1–12 pieces (got Black: ${bCnt}, Red: ${rCnt}).` };
+  }
+  if (bCnt > 12) return { ok: false, error: `Black has ${bCnt} pieces (max 12 per side).` };
+  if (rCnt > 12) return { ok: false, error: `Red has ${rCnt} pieces (max 12 per side).` };
+
+  return { ok: true, bp: bp >>> 0, rp: rp >>> 0, kings: kings >>> 0, side };
 }
 
-export const INITIAL_BP = 0xFFF00000 >>> 0;
-export const INITIAL_RP = 0x00000FFF >>> 0;
+export function parseFEN(text) {
+  const res = validateFEN(text);
+  return res.ok ? { bp: res.bp, rp: res.rp, kings: res.kings, side: res.side } : null;
+}
+
+export function makeTelemetry(scoreCp = 0, evalKind = 'static') {
+  return {
+    depth: 0,
+    nodes: 0,
+    qnodes: 0,
+    nps: null,
+    ms: 0,
+    subMs: false,
+    ttProbes: 0,
+    ttOrderHits: 0,
+    ttHits: 0,
+    ttCutoffs: 0,
+    cutoffs: 0,
+    pvsResearches: 0,
+    scoreCp,
+    evalKind, // 'static' | 'search' | 'analysis' | 'terminal'
+    usePvs: true,
+  };
+}
 
 export function createInitialState() {
+  const initCp = evaluate(INITIAL_BP, INITIAL_RP, 0, 0);
+  const initTel = makeTelemetry(initCp, 'static');
   return {
     bp: INITIAL_BP,
     rp: INITIAL_RP,
@@ -72,32 +177,62 @@ export function createInitialState() {
     flipped: false,
     depth: 6,
     thinkTimeMs: 1500,
+    usePvs: true,         // PVS vs Alpha-Beta ablation toggle
+    persistTT: true,      // Keep 1M-entry TT across moves within a game
+    initialCounts: { b: 12, r: 12 },
     selectedSq: -1,
-    multiJumpState: null, // { origSrc, curSq, capMask, path, isKing } when stepping multi-jump
+    multiJumpState: null, // { origSrc, curSq, capMask, path, isKing }
     lastMove: null,       // { src, dst, path }
     flashIllegalSq: -1,
+    illegalHint: '',
     searching: false,
+    searchMode: null,     // 'move' | 'analyze' | null
+    searchTargetPly: 0,
     searchId: 0,
     searchRows: [],
+    searchContext: 'Static eval (Start)',
+    pvExpanded: false,
     latestBestMv: null,
-    telemetry: {
-      nodes: 0,
-      nps: 0,
-      ms: 0,
-      ttHits: 0,
-      cutoffs: 0,
-      scoreCp: 0,         // always relative to Black (+ = Black better)
+    telemetry: initTel,
+    ttStats: {
+      capacity: TT_SIZE,
+      occupied: 0,
+      occupancyPct: 0,
+      memoryMB: 18,
     },
-    evalHistory: [0],     // one centipawn point per ply (relative to Black)
-    history: [            // snapshots for move list & review
-      { bp: INITIAL_BP, rp: INITIAL_RP, kings: 0, side: 0, move: null, notation: 'Start', scoreCp: 0 }
+    evalHistory: [initCp], // one Black-relative centipawn point per ply
+    history: [
+      {
+        bp: INITIAL_BP,
+        rp: INITIAL_RP,
+        kings: 0,
+        side: 0,
+        move: null,
+        lastMove: null,
+        notation: 'Start',
+        scoreCp: initCp,
+        staticCp: initCp,
+        searchRows: [],
+        searchContext: 'Static eval (Start)',
+        telemetry: { ...initTel },
+      },
     ],
-    viewPly: 0,           // index into history (review mode when viewPly < history.length - 1)
-    gameOverText: '',
-    statusText: 'Black to move',
-    activeTab: 'moves',   // mobile tabs: moves | search | bitboards
+    viewPly: 0,
+    viewMode: 'arena',    // desktop: 'arena' | 'benchmark'
+    activeTab: 'moves',   // mobile: 'moves' | 'search' | 'bitboards' | 'benchmark'
+    loadError: '',
     showShortcuts: false,
     showLoadBox: false,
     flashTelemetry: false,
+    benchmark: {
+      running: false,
+      progressText: '',
+      data: null,
+    },
+    perft: {
+      running: false,
+      progressText: '',
+      rows: null,
+    },
   };
 }
