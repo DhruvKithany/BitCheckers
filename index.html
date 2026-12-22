@@ -1,0 +1,1983 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BitCheckers</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22><rect width=%2264%22 height=%2264%22 fill=%22%23171717%22/><circle cx=%2232%22 cy=%2232%22 r=%2222%22 fill=%22%23C93A2E%22 stroke=%22%23E8DCC3%22 stroke-width=%223%22/></svg>">
+  <style>
+    :root {
+      --ink: #171717;
+      --surface: #1e1d1b;
+      --surface-2: #262421;
+      --rule: #322f2a;
+      --rule-strong: #49443c;
+      --bone: #E8DCC3;
+      --bone-dim: #b5ab97;
+      --bone-mute: #807869;
+      --slate: #49624F;
+      --slate-hi: #58755f;
+      --slate-dark: #3b5040;
+      --walnut: #36251b;
+      --walnut-edge: #4e3627;
+      --vermilion: #C93A2E;
+      --vermilion-dark: #9e2a20;
+      --vermilion-soft: rgba(201, 58, 46, 0.14);
+      --sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+      --rail-w: 360px;
+      --topbar-h: 52px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    [hidden] { display: none !important; }
+
+    html, body {
+      background: var(--ink);
+      color: var(--bone);
+      font-family: var(--sans);
+      font-size: 13px;
+      line-height: 1.45;
+      min-height: 100vh;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: var(--bone-dim); text-decoration: none; border-bottom: 1px solid transparent; }
+    a:hover { color: var(--bone); border-bottom-color: var(--vermilion); }
+
+    button, select, textarea {
+      font-family: var(--sans);
+      font-size: 13px;
+      color: var(--bone);
+      background: transparent;
+      border: 1px solid var(--rule-strong);
+      border-radius: 2px;
+      padding: 4px 10px;
+      height: 30px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    button:hover:not(:disabled), select:hover { background: var(--surface-2); border-color: var(--bone-dim); }
+    button:disabled { opacity: 0.36; cursor: not-allowed; }
+    button:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible {
+      outline: 2px solid var(--vermilion);
+      outline-offset: 2px;
+    }
+    select { background: var(--surface-2); font-family: var(--mono); font-size: 12px; }
+    textarea {
+      width: 100%;
+      min-height: 62px;
+      height: auto;
+      padding: 8px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      white-space: pre-wrap;
+      background: var(--ink);
+      color: var(--bone);
+      cursor: text;
+      resize: vertical;
+    }
+    textarea.is-invalid { border-color: var(--vermilion); }
+
+    .btn-accent {
+      background: var(--vermilion);
+      border-color: var(--vermilion);
+      color: var(--bone);
+      font-weight: 500;
+    }
+    .btn-accent:hover:not(:disabled) { background: var(--vermilion-dark); border-color: var(--bone-dim); }
+    .btn-quiet { border-color: transparent; color: var(--bone-dim); padding: 4px 8px; }
+    .btn-quiet:hover:not(:disabled) { background: var(--surface-2); color: var(--bone); border-color: transparent; }
+
+    .num-cell { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .accent-text { color: var(--vermilion) !important; }
+    .pass-text { color: var(--bone); font-weight: 600; }
+    .muted-sub { color: var(--bone-mute); font-weight: 400; }
+    .muted-cell { color: var(--bone-mute); padding: 14px 10px !important; text-align: left !important; white-space: normal !important; }
+    .eyebrow {
+      font-family: var(--sans);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--bone-mute);
+    }
+
+    /* TOP BAR — STRICTLY 5 ITEMS */
+    .topbar {
+      position: relative;
+      height: var(--topbar-h);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 0 20px;
+      background: var(--ink);
+      border-bottom: 1px solid var(--rule);
+      z-index: 40;
+    }
+    .wordmark {
+      font-family: var(--sans);
+      font-size: 16px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+      color: var(--bone);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+    }
+    .wordmark-pip {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--vermilion);
+      display: inline-block;
+    }
+    .mode-switch { display: flex; gap: 2px; }
+    .mode-btn {
+      border: none;
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
+      height: var(--topbar-h);
+      padding: 0 12px;
+      color: var(--bone-mute);
+      font-weight: 500;
+    }
+    .mode-btn:hover { background: transparent; color: var(--bone); }
+    .mode-btn.is-active { color: var(--bone); border-bottom-color: var(--vermilion); }
+
+    .primary-actions { display: flex; align-items: center; gap: 4px; }
+    .engine-wrap { position: relative; }
+    .btn-engine.is-open { background: var(--surface-2); border-color: var(--bone-dim); }
+
+    .status-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 120px;
+      justify-content: flex-end;
+      white-space: nowrap;
+    }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .dot-bone { background: var(--bone); }
+    .dot-accent { background: var(--vermilion); }
+    .status-text { font-size: 13px; color: var(--bone-dim); font-weight: 500; }
+
+    /* Engine Popover */
+    .engine-popover {
+      position: absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      width: 276px;
+      background: var(--surface);
+      border: 1px solid var(--rule-strong);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      z-index: 60;
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.55);
+    }
+    .pop-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .pop-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .pop-sep { height: 1px; background: var(--rule); margin: 2px 0; }
+    .pop-links { display: flex; gap: 12px; font-size: 12px; }
+    .side-confirm {
+      padding: 8px 10px;
+      background: var(--vermilion-soft);
+      border-left: 2px solid var(--vermilion);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--bone);
+    }
+    .side-confirm-btns { display: flex; gap: 6px; }
+
+    /* HERO ARENA — BOARD DOMINANT (min 92vh, ~66vw) + 360px RIGHT RAIL */
+    .arena {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) var(--rail-w);
+      min-height: calc(100vh - var(--topbar-h));
+    }
+    .board-stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px 24px 10px;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    /* Walnut Board Assembly */
+    .board-assembly {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      width: min(calc(100vh - 216px), calc(100vw - var(--rail-w) - 68px), 668px);
+      min-width: 264px;
+      max-width: 100%;
+    }
+    .cap-tray {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 5px 10px;
+      background: var(--walnut);
+      border: 1px solid var(--walnut-edge);
+      min-height: 28px;
+    }
+    .cap-tray-top { border-bottom: none; }
+    .cap-tray-bot { border-top: none; }
+    .tray-label {
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: rgba(232, 220, 195, 0.72);
+    }
+    .tray-pips { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end; min-height: 14px; }
+    .tray-empty { color: rgba(232, 220, 195, 0.35); font-family: var(--mono); font-size: 11px; }
+    .cap-pip {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .cap-pip-b { background: #1c1c1a; border: 1.5px solid #9e9585; }
+    .cap-pip-r { background: var(--vermilion); border: 1.5px solid var(--bone); }
+
+    .board-frame {
+      padding: 10px;
+      background: var(--walnut);
+      border: 1px solid var(--walnut-edge);
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+    }
+    .board-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      border: 1px solid #241812;
+    }
+    .board-grid {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+      width: 100%;
+      height: 100%;
+    }
+    .path-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 4;
+    }
+
+    .sq { position: relative; display: flex; align-items: center; justify-content: center; user-select: none; touch-action: none; }
+    .sq-light { background: var(--bone); }
+    .sq-dark { background: var(--slate); cursor: pointer; }
+    .sq-dark.is-last::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: rgba(232, 220, 195, 0.23);
+      pointer-events: none;
+    }
+    .sq-dark.is-hover-sync { box-shadow: inset 0 0 0 2px var(--vermilion); z-index: 2; }
+    .sq-dark.is-selected { box-shadow: inset 0 0 0 3px var(--bone); z-index: 2; }
+    .sq-dark.is-cap-req { box-shadow: inset 0 0 0 2.5px var(--bone); }
+    .sq-dark.is-illegal { background: var(--vermilion-dark); box-shadow: inset 0 0 0 2.5px var(--bone); }
+
+    .sq-num {
+      position: absolute;
+      top: 3px;
+      left: 4px;
+      font-family: var(--mono);
+      font-size: 9.5px;
+      line-height: 1;
+      color: rgba(232, 220, 195, 0.56);
+      font-variant-numeric: tabular-nums;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* Matte Dimensional Checkers Discs (zero glossy specular blobs!) */
+    .piece {
+      width: 78%;
+      height: 78%;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      z-index: 2;
+      pointer-events: none;
+    }
+    .piece-b {
+      background: #1d1c1a;
+      border: 2px solid #8f8778;
+      color: var(--bone);
+      box-shadow: 0 3px 0 #100f0e, 0 5px 10px rgba(0, 0, 0, 0.36), inset 0 0 0 5px rgba(255, 255, 255, 0.04);
+    }
+    .piece-r {
+      background: var(--vermilion);
+      border: 2px solid var(--bone);
+      color: var(--bone);
+      box-shadow: 0 3px 0 #7b2019, 0 5px 10px rgba(0, 0, 0, 0.36), inset 0 0 0 5px rgba(0, 0, 0, 0.14);
+    }
+    .piece-k { border-width: 2.5px; }
+    .crown-svg { width: 46%; height: 46%; }
+
+    .legal-ring {
+      position: relative;
+      z-index: 3;
+      border-radius: 50%;
+      pointer-events: none;
+    }
+    .legal-quiet {
+      width: 30%;
+      height: 30%;
+      border: 2.5px solid var(--bone);
+      background: rgba(23, 23, 23, 0.18);
+    }
+    .legal-cap {
+      position: absolute;
+      inset: 9%;
+      border: 3px solid var(--bone);
+      box-shadow: 0 0 0 2px var(--vermilion);
+    }
+
+    .drag-ghost {
+      position: fixed;
+      width: 58px;
+      height: 58px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 999;
+      opacity: 0.92;
+    }
+
+    /* Integrated Horizontal Dynamic Eval Bar */
+    .eval-bar-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 6px 10px 8px;
+      background: var(--walnut);
+      border: 1px solid var(--walnut-edge);
+      border-top: none;
+    }
+    .eval-bar-track {
+      position: relative;
+      height: 9px;
+      width: 100%;
+      background: var(--vermilion);
+      overflow: hidden;
+    }
+    .eval-bar-fill {
+      height: 100%;
+      width: 50%;
+      background: #1a1917;
+      border-right: 2px solid var(--bone);
+      transition: width 160ms ease-out;
+    }
+    .eval-bar-mid {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 1px;
+      background: rgba(232, 220, 195, 0.5);
+    }
+    .eval-bar-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: rgba(232, 220, 195, 0.78);
+    }
+
+    /* Horizontal Moves Strip Under Board */
+    .moves-strip-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: min(calc(100vh - 216px), calc(100vw - var(--rail-w) - 68px), 668px);
+      min-width: 264px;
+      max-width: 100%;
+      border-top: 1px solid var(--rule);
+      padding-top: 8px;
+    }
+    .strip-nav { height: 26px; width: 26px; padding: 0; flex-shrink: 0; color: var(--bone-dim); }
+    .moves-strip {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      overflow-x: auto;
+      scrollbar-width: thin;
+      scrollbar-color: var(--rule-strong) transparent;
+      padding-bottom: 2px;
+    }
+    .strip-num { font-family: var(--mono); font-size: 11px; color: var(--bone-mute); margin-left: 4px; }
+    .strip-pill {
+      font-family: var(--mono);
+      font-size: 12px;
+      height: 24px;
+      padding: 0 7px;
+      border: none;
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
+      color: var(--bone-dim);
+      flex-shrink: 0;
+    }
+    .strip-pill:hover { background: var(--surface-2); color: var(--bone); }
+    .strip-pill.is-active { color: var(--bone); border-bottom-color: var(--vermilion); background: var(--surface-2); }
+    .strip-empty { font-size: 12px; color: var(--bone-mute); }
+    .strip-resume { height: 26px; font-size: 12px; padding: 0 9px; flex-shrink: 0; }
+
+    /* RIGHT RAIL — 360px, 3 TABS, TWO SIZES (13px / 11px) */
+    .rail {
+      width: var(--rail-w);
+      height: calc(100vh - var(--topbar-h));
+      position: sticky;
+      top: 0;
+      border-left: 1px solid var(--rule);
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .rail-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-bottom: 1px solid var(--rule);
+      flex-shrink: 0;
+    }
+    .rail-tab {
+      border: none;
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
+      height: 40px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--bone-mute);
+    }
+    .rail-tab:hover { background: var(--surface-2); color: var(--bone); }
+    .rail-tab.is-active { color: var(--bone); border-bottom-color: var(--vermilion); }
+
+    .rail-body {
+      flex: 1;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      overflow-y: auto;
+      min-height: 0;
+    }
+    .pane { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+    /* Search Tab Hero Block */
+    .best-hero {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--rule);
+    }
+    .best-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .best-move {
+      font-family: var(--mono);
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--bone);
+      line-height: 1.1;
+    }
+    .best-side { display: flex; align-items: baseline; gap: 8px; }
+    .best-score { font-family: var(--mono); font-size: 18px; font-weight: 650; color: var(--bone); }
+    .best-depth { font-family: var(--mono); font-size: 13px; color: var(--bone-mute); }
+    .best-ctx { font-size: 11px; color: var(--bone-mute); }
+
+    /* PV Chips */
+    .pv-chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-height: 26px; }
+    .pv-chip {
+      font-family: var(--mono);
+      font-size: 12px;
+      height: 24px;
+      padding: 0 7px;
+      border: 1px solid var(--rule-strong);
+      color: var(--bone-dim);
+      background: var(--ink);
+    }
+    .pv-chip:hover { border-color: var(--vermilion); color: var(--bone); background: var(--surface-2); }
+    .pv-chip.is-best { border-color: var(--vermilion); color: var(--bone); }
+    .pv-meta { font-family: var(--mono); font-size: 11px; color: var(--vermilion); padding-left: 4px; }
+    .pv-empty { font-size: 13px; color: var(--bone-mute); }
+
+    /* Four Key Numbers (Hairline Grid, no box soup) */
+    .four-stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border-top: 1px solid var(--rule);
+      border-bottom: 1px solid var(--rule);
+    }
+    .stat-item {
+      padding: 10px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .stat-item:nth-child(odd) { padding-right: 12px; border-right: 1px solid var(--rule); }
+    .stat-item:nth-child(even) { padding-left: 12px; }
+    .stat-item:nth-child(1), .stat-item:nth-child(2) { border-bottom: 1px solid var(--rule); }
+    .stat-val { font-family: var(--mono); font-size: 13px; font-weight: 600; color: var(--bone); font-variant-numeric: tabular-nums; }
+
+    /* Disclosure ID table */
+    details.id-details { border-bottom: 1px solid var(--rule); padding-bottom: 10px; }
+    details.id-details summary {
+      list-style: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 0;
+      color: var(--bone-dim);
+    }
+    details.id-details summary::-webkit-details-marker { display: none; }
+    details.id-details summary::after { content: '+'; font-family: var(--mono); color: var(--bone-mute); }
+    details.id-details[open] summary::after { content: '−'; }
+    .id-table-wrap { overflow-x: auto; margin-top: 8px; }
+    .rail-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .rail-table th, .rail-table td { padding: 4px 5px; border-bottom: 1px solid var(--rule); text-align: right; vertical-align: top; }
+    .rail-table th { font-size: 11px; font-weight: 500; color: var(--bone-mute); }
+    .rail-table th:first-child, .rail-table td:first-child { text-align: left; }
+    .rail-table th:last-child, .rail-table td:last-child { text-align: left; }
+    .rail-table tr.is-latest td { color: var(--bone); font-weight: 600; }
+    .pv-td { font-family: var(--mono); font-size: 11px; color: var(--bone-dim); word-break: break-word; }
+    .pv-mini-tag { color: var(--vermilion); font-weight: 600; }
+
+    .tt-oneline { font-family: var(--mono); font-size: 11px; color: var(--bone-mute); line-height: 1.45; }
+
+    /* Eval History Sparkline */
+    .spark-wrap { display: flex; flex-direction: column; gap: 6px; }
+    .spark-head { display: flex; justify-content: space-between; align-items: baseline; }
+    .spark-svg { width: 100%; height: auto; display: block; }
+
+    /* Position Tab */
+    .pos-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .copy-feedback { font-family: var(--mono); font-size: 11px; color: var(--bone-dim); min-height: 15px; word-break: break-all; }
+    .copy-feedback.is-err { color: var(--vermilion); }
+    .load-error { font-size: 12px; color: var(--vermilion); border-left: 2px solid var(--vermilion); padding: 4px 8px; }
+    .preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .pos-note { font-size: 13px; color: var(--bone-dim); line-height: 1.5; border-top: 1px solid var(--rule); padding-top: 12px; }
+    .pos-links { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--rule); }
+
+    /* Bits Tab — Actual Staggered 8x4 Board Geometry */
+    .layer-bar { display: flex; gap: 4px; flex-wrap: wrap; }
+    .layer-btn { height: 26px; padding: 0 8px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--bone-mute); border-color: var(--rule-strong); }
+    .layer-btn.is-active { border-color: var(--vermilion); color: var(--bone); background: var(--vermilion-soft); }
+    .bits-board {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+      aspect-ratio: 1 / 1;
+      width: 100%;
+      border: 1px solid var(--rule-strong);
+      background: var(--ink);
+    }
+    .bit-sq { position: relative; display: flex; align-items: center; justify-content: center; }
+    .bit-empty { background: #1a1917; }
+    .bit-dark { background: #262b26; cursor: crosshair; }
+    .bit-dark.bit-last { background: #3b443b; }
+    .bit-dark.is-hover-sync { box-shadow: inset 0 0 0 2px var(--vermilion); z-index: 2; }
+    .bit-idx { position: absolute; top: 1px; left: 2px; font-family: var(--mono); font-size: 8.5px; color: rgba(232, 220, 195, 0.35); pointer-events: none; }
+    .bit-dot { width: 52%; height: 52%; border-radius: 50%; pointer-events: none; }
+    .bit-b { background: #171717; border: 1.5px solid var(--bone-dim); }
+    .bit-r { background: var(--vermilion); border: 1.5px solid var(--bone); }
+    .bit-k { box-shadow: 0 0 0 2px var(--bone); }
+    .bit-k-only { background: transparent; border: 2px solid var(--bone); }
+    .bits-hover { font-family: var(--mono); font-size: 11px; color: var(--bone-dim); min-height: 16px; }
+    .hex-table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; }
+    .hex-table td { padding: 4px 0; border-bottom: 1px solid var(--rule); }
+    .hex-table td:first-child { font-family: var(--sans); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--bone-mute); }
+    .hex-table td:last-child { text-align: right; color: var(--bone); }
+
+    .rail-footer {
+      border-top: 1px solid var(--rule);
+      padding: 10px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--bone-mute);
+      flex-shrink: 0;
+    }
+
+    /* BENCH VIEW — VERDICT FIRST, PLAIN HAIRLINE TABLES */
+    .bench-view {
+      max-width: 1060px;
+      margin: 0 auto;
+      padding: 28px 24px 64px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+    .verdict-block {
+      border-left: 3px solid var(--vermilion);
+      padding: 4px 0 4px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .verdict-title { font-size: 20px; font-weight: 600; color: var(--bone); letter-spacing: -0.015em; }
+    .verdict-p { font-size: 13px; color: var(--bone-dim); max-width: 820px; line-height: 1.55; }
+    .bench-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .tt-badge {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 4px 9px;
+      border: 1px solid var(--rule-strong);
+      color: var(--bone-dim);
+    }
+    .tt-badge.is-accent { border-color: var(--vermilion); color: var(--vermilion); }
+
+    .bench-sec { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--rule); padding-top: 16px; }
+    .bench-sec-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
+    .bench-h { font-size: 15px; font-weight: 600; color: var(--bone); }
+    .bench-sub { font-size: 13px; color: var(--bone-mute); }
+    .table-scroll { width: 100%; overflow-x: auto; }
+    .plain-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .plain-table th, .plain-table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--rule);
+      text-align: right;
+      white-space: nowrap;
+    }
+    .plain-table th:first-child, .plain-table td:first-child { text-align: left; }
+    .plain-table th {
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--bone-mute);
+    }
+    .plain-table tr.is-agg td { border-top: 1px solid var(--rule-strong); font-weight: 600; color: var(--bone); }
+    .cli-box {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--bone-dim);
+      background: var(--surface);
+      border-left: 2px solid var(--rule-strong);
+      padding: 10px 14px;
+      overflow-x: auto;
+    }
+
+    /* Shortcut sheet */
+    .shortcut-sheet {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      width: 240px;
+      background: var(--surface);
+      border: 1px solid var(--rule-strong);
+      padding: 14px;
+      z-index: 80;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6);
+    }
+    .shortcut-row { display: flex; justify-content: space-between; font-size: 12px; padding: 3px 0; color: var(--bone-dim); }
+    .shortcut-key { font-family: var(--mono); color: var(--bone); }
+
+    /* Responsive Breakpoints */
+    @media (max-width: 980px) {
+      .arena { grid-template-columns: 1fr; }
+      .rail { width: 100%; height: auto; position: static; border-left: none; border-top: 1px solid var(--rule); }
+      .board-assembly, .moves-strip-wrap { width: min(calc(100vw - 32px), 600px); }
+    }
+    @media (max-width: 680px) {
+      .topbar { height: auto; flex-wrap: wrap; padding: 8px 12px; gap: 8px; }
+      .mode-btn { height: 30px; padding: 0 8px; }
+      .board-stage { padding: 12px 10px 14px; }
+      .board-frame { padding: 6px; }
+      .status-group { min-width: 0; }
+      .engine-popover { right: auto; left: -120px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- TOP BAR — STRICTLY 5 ITEMS -->
+  <header class="topbar">
+    <div class="wordmark"><span class="wordmark-pip" aria-hidden="true"></span>BitCheckers</div>
+
+    <nav class="mode-switch" aria-label="View mode">
+      <button type="button" class="mode-btn is-active" id="btn-view-arena">Arena</button>
+      <button type="button" class="mode-btn" id="btn-view-bench">Bench</button>
+    </nav>
+
+    <div class="primary-actions">
+      <button type="button" class="btn-quiet" id="btn-new">New</button>
+      <button type="button" class="btn-quiet" id="btn-undo">Undo</button>
+      <button type="button" class="btn-accent" id="btn-analyze">Analyze</button>
+    </div>
+
+    <div class="engine-wrap">
+      <button type="button" class="btn-engine" id="btn-engine-toggle" aria-expanded="false" aria-haspopup="true">Engine ▾</button>
+      <div class="engine-popover" id="engine-popover" hidden>
+        <div class="pop-row">
+          <span class="eyebrow">Depth</span>
+          <select id="depth-select" aria-label="Search depth">
+            <option value="3">Depth 3</option>
+            <option value="4">Depth 4</option>
+            <option value="5">Depth 5</option>
+            <option value="6" selected>Depth 6</option>
+            <option value="7">Depth 7</option>
+            <option value="8">Depth 8</option>
+            <option value="9">Depth 9</option>
+            <option value="10">Depth 10</option>
+            <option value="12">Depth 12</option>
+          </select>
+        </div>
+        <div class="pop-row">
+          <span class="eyebrow">Time limit</span>
+          <select id="time-select" aria-label="Think time limit">
+            <option value="500">0.5 s</option>
+            <option value="1500" selected>1.5 s</option>
+            <option value="3000">3.0 s</option>
+            <option value="5000">5.0 s</option>
+            <option value="0">None</option>
+          </select>
+        </div>
+        <div class="pop-grid">
+          <button type="button" id="btn-search-mode">Search: PVS</button>
+          <button type="button" id="btn-tt-mode">TT: Keep in-game</button>
+          <button type="button" id="btn-side">Play as: Black</button>
+          <button type="button" id="btn-flip">Flip board</button>
+          <button type="button" id="btn-clear-tt">Clear TT</button>
+          <button type="button" id="btn-help">Shortcuts (?)</button>
+        </div>
+        <div class="side-confirm" id="side-confirm-bar" role="alert" hidden>
+          <span id="side-confirm-msg">Reset game and switch sides?</span>
+          <div class="side-confirm-btns">
+            <button type="button" id="btn-side-confirm" class="btn-accent">Reset &amp; switch</button>
+            <button type="button" id="btn-side-cancel">Cancel</button>
+          </div>
+        </div>
+        <button type="button" id="btn-engine-move" class="btn-accent" hidden>Play engine move</button>
+        <div class="pop-sep"></div>
+        <div class="pop-links">
+          <a href="https://dhruvkithany.github.io/bitcheckers.html" target="_blank" rel="noopener noreferrer">Case study ↗</a>
+          <a href="https://dhruvkithany.github.io/" target="_blank" rel="noopener noreferrer">Portfolio ↗</a>
+          <a href="https://github.com/DhruvKithany/BitCheckers" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="status-group">
+      <button type="button" id="btn-stop" class="btn-accent" style="height:24px;font-size:12px;padding:0 8px;" hidden>Stop</button>
+      <span class="status-dot dot-bone" id="status-dot" aria-hidden="true"></span>
+      <span class="status-text" id="status-text">Black to move</span>
+    </div>
+  </header>
+
+  <!-- ARENA VIEW -->
+  <main class="arena" id="workspace-arena">
+    <section class="board-stage">
+      <div class="board-assembly">
+        <div class="cap-tray cap-tray-top">
+          <span class="tray-label" id="tray-top-label">Red</span>
+          <div class="tray-pips" id="tray-top-pips"></div>
+        </div>
+
+        <div class="board-frame">
+          <div class="board-wrap" id="board-wrap">
+            <div class="board-grid" id="board-grid" role="grid" aria-label="English Draughts board"></div>
+            <svg class="path-svg" id="path-svg" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+          </div>
+        </div>
+
+        <div class="cap-tray cap-tray-bot">
+          <span class="tray-label" id="tray-bot-label">Black</span>
+          <div class="tray-pips" id="tray-bot-pips"></div>
+        </div>
+
+        <div class="eval-bar-wrap" title="Black-relative dynamic evaluation bar (±2 base)">
+          <div class="eval-bar-track">
+            <div class="eval-bar-fill" id="eval-bar-fill"></div>
+            <div class="eval-bar-mid"></div>
+          </div>
+          <div class="eval-bar-meta">
+            <span id="eval-bar-left-lbl">Black · 50%</span>
+            <span id="eval-bar-score">0.00 (scale ±2)</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="moves-strip-wrap">
+        <button type="button" class="strip-nav" id="btn-rev-prev" title="Previous ply">&lt;</button>
+        <div class="moves-strip" id="moves-strip"></div>
+        <button type="button" class="strip-nav" id="btn-rev-next" title="Next ply">&gt;</button>
+        <button type="button" class="strip-resume btn-accent" id="btn-resume-here" hidden title="Discard future moves and continue from this ply">Resume here</button>
+        <button type="button" class="strip-resume" id="btn-latest" hidden title="Jump back to latest ply">Latest →</button>
+      </div>
+    </section>
+
+    <!-- RIGHT RAIL — 360px, 3 TABS -->
+    <aside class="rail">
+      <div class="rail-tabs" role="tablist">
+        <button type="button" role="tab" class="rail-tab is-active" id="tab-btn-search" aria-selected="true">Search</button>
+        <button type="button" role="tab" class="rail-tab" id="tab-btn-position" aria-selected="false">Position</button>
+        <button type="button" role="tab" class="rail-tab" id="tab-btn-bits" aria-selected="false">Bits</button>
+      </div>
+
+      <div class="rail-body">
+        <!-- SEARCH TAB -->
+        <div class="pane" id="tab-pane-search" role="tabpanel">
+          <div class="best-hero">
+            <span class="eyebrow">Best move</span>
+            <div class="best-row">
+              <span class="best-move" id="hero-best-move">—</span>
+              <div class="best-side">
+                <span class="best-score" id="hero-best-score">0.00</span>
+                <span class="best-depth" id="hero-best-depth">Static</span>
+              </div>
+            </div>
+            <span class="best-ctx" id="hero-best-ctx">Static eval (Start)</span>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <span class="eyebrow">Principal variation</span>
+            <div class="pv-chips" id="pv-chips"></div>
+          </div>
+
+          <div class="four-stats">
+            <div class="stat-item"><span class="eyebrow">Nodes</span><span class="stat-val" id="stat-nodes">—</span></div>
+            <div class="stat-item"><span class="eyebrow">Speed</span><span class="stat-val" id="stat-nps">—</span></div>
+            <div class="stat-item"><span class="eyebrow">Time</span><span class="stat-val" id="stat-time">—</span></div>
+            <div class="stat-item"><span class="eyebrow">TT order hit</span><span class="stat-val" id="stat-tt-hit">—</span></div>
+          </div>
+
+          <details class="id-details" id="id-details">
+            <summary><span class="eyebrow">Iterative deepening</span></summary>
+            <div class="id-table-wrap">
+              <table class="rail-table">
+                <thead>
+                  <tr><th>Depth</th><th>Score</th><th>Nodes</th><th>Time</th><th>PV</th></tr>
+                </thead>
+                <tbody id="id-body"></tbody>
+              </table>
+            </div>
+          </details>
+
+          <p class="tt-oneline" id="tt-oneline">1M direct-mapped TT (always-replace, ~19 MB) · 0 occupied (0.0%)</p>
+
+          <div class="spark-wrap">
+            <div class="spark-head">
+              <span class="eyebrow">Eval history</span>
+              <span class="num-cell muted-sub" id="eval-scale-label" style="font-size:11px;">Black-relative · ±2</span>
+            </div>
+            <svg class="spark-svg" id="sparkline-svg" viewBox="0 0 328 92" preserveAspectRatio="xMidYMid meet"></svg>
+          </div>
+        </div>
+
+        <!-- POSITION TAB -->
+        <div class="pane" id="tab-pane-position" role="tabpanel" hidden>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <span class="eyebrow">Load / export PDN-FEN</span>
+            <textarea id="load-input" placeholder="B:WK1,K12:B21,K32 or 32-char [.bBrR]"></textarea>
+            <div class="load-error" id="load-error" role="alert" hidden></div>
+            <div class="pos-actions">
+              <button type="button" id="btn-apply-load" class="btn-accent">Apply FEN</button>
+              <button type="button" id="btn-copy-fen">Copy FEN</button>
+              <button type="button" id="btn-copy-pdn">Copy PDN</button>
+            </div>
+            <div class="copy-feedback" id="copy-feedback" aria-live="polite"></div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <span class="eyebrow">Presets</span>
+            <div class="preset-grid" id="preset-grid"></div>
+          </div>
+
+          <p class="pos-note" id="pos-rule-note">Handcrafted deterministic eval (no ML or neural nets).</p>
+
+          <div class="pos-links">
+            <a href="https://dhruvkithany.github.io/bitcheckers.html" target="_blank" rel="noopener noreferrer">Case study ↗</a>
+            <a href="https://dhruvkithany.github.io/" target="_blank" rel="noopener noreferrer">Portfolio ↗</a>
+            <a href="https://github.com/DhruvKithany/BitCheckers" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+          </div>
+        </div>
+
+        <!-- BITS TAB -->
+        <div class="pane" id="tab-pane-bits" role="tabpanel" hidden>
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span class="eyebrow">8×4 staggered bitboard</span>
+            <span class="eyebrow accent-text" id="bb-jump-badge" hidden>In jump</span>
+          </div>
+          <div class="layer-bar">
+            <button type="button" class="layer-btn is-active" id="bb-layer-all">All</button>
+            <button type="button" class="layer-btn" id="bb-layer-b">Black</button>
+            <button type="button" class="layer-btn" id="bb-layer-r">Red</button>
+            <button type="button" class="layer-btn" id="bb-layer-k">Kings</button>
+            <button type="button" class="layer-btn" id="bb-layer-last">Last</button>
+          </div>
+          <div class="bits-board" id="bits-board"></div>
+          <div class="bits-hover" id="bits-hover-readout">Hover a square on either board to inspect bit = square − 1.</div>
+          <table class="hex-table">
+            <tbody>
+              <tr><td>Black</td><td id="bb-hex-b">0xfff00000</td></tr>
+              <tr><td>Red</td><td id="bb-hex-r">0x00000fff</td></tr>
+              <tr><td>Kings</td><td id="bb-hex-k">0x00000000</td></tr>
+              <tr><td>Last move</td><td id="bb-hex-l">0x00000000</td></tr>
+              <tr><td>Zobrist 64-bit</td><td id="bb-hex-z">0000000000000000</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <footer class="rail-footer">
+        <span id="rail-footer-tt">TT 0 / 1M</span>
+        <span id="rail-footer-meta">PVS · D6 · Keep TT</span>
+      </footer>
+    </aside>
+  </main>
+
+  <!-- BENCH VIEW — VERDICT FIRST -->
+  <section class="bench-view" id="benchmark-view" hidden>
+    <div class="verdict-block">
+      <span class="eyebrow">Verdict</span>
+      <h1 class="verdict-title">PVS helps only on the tactical midgame; native 1.65M/s is not browser-reproducible.</h1>
+      <p class="verdict-p">
+        Principal Variation Search visits more nodes than plain Alpha-Beta on Opening (+3.6%) and Endgame (+3.2%), carried by Midgame (−9.7%) for −4.6% net across this 3-position suite (120,065 vs 125,875 nodes). Perft D1–D7 counts prove rule correctness, not speed (timings are noisy). Native C++20 figures below are from local <code>g++ -O3</code> runs.
+      </p>
+    </div>
+
+    <div class="bench-actions">
+      <button type="button" id="btn-run-bench" class="btn-accent">Run browser benchmark</button>
+      <button type="button" id="btn-run-perft">Run perft (D1–D7)</button>
+      <span class="tt-badge" id="bench-tt-badge">TT live · 0 / 1,048,576</span>
+    </div>
+
+    <div class="bench-sec">
+      <div class="bench-sec-head">
+        <h2 class="bench-h">Perft correctness (D1–D7)</h2>
+        <span class="bench-sub">Exact starting-position leaf counts — timings shown as noisy context only.</span>
+      </div>
+      <div class="table-scroll">
+        <table class="plain-table">
+          <thead><tr><th>Depth</th><th>Computed</th><th>Expected</th><th>Noisy time</th><th>Status</th></tr></thead>
+          <tbody id="perft-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="bench-sec">
+      <div class="bench-sec-head">
+        <h2 class="bench-h">Browser PVS vs Alpha-Beta &amp; native parity</h2>
+        <span class="bench-sub" id="bench-summary">1 warmup + median of 5 timed runs · cold 1M TT per run.</span>
+      </div>
+      <div class="table-scroll">
+        <table class="plain-table">
+          <thead>
+            <tr><th>Case</th><th>PVS nodes</th><th>AB nodes</th><th>PVS Δ</th><th>vs C++</th><th>Median (spread)</th><th>Browser NPS</th><th>Native NPS*</th></tr>
+          </thead>
+          <tbody id="bench-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="bench-sec">
+      <div class="bench-sec-head">
+        <h2 class="bench-h">Browser TT counters (per case)</h2>
+        <span class="bench-sub">Order hit supplies best move. TT cut returns exact/bound at stored depth ≥ target. β cut excludes TT cuts.</span>
+      </div>
+      <div class="table-scroll">
+        <table class="plain-table">
+          <thead>
+            <tr><th>Case</th><th>Probes</th><th>Order hits</th><th>Hit %</th><th>Depth hits</th><th>TT cuts</th><th><span style="text-transform:none;">β</span> cuts</th><th>Occupied</th></tr>
+          </thead>
+          <tbody id="bench-tt-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="bench-sec">
+      <div class="bench-sec-head">
+        <h2 class="bench-h">*Reported native C++20 reference</h2>
+        <span class="bench-sub">g++ -O3 -std=c++20 -static · 1 warmup + median of 7 runs · Windows desktop</span>
+      </div>
+      <div class="table-scroll">
+        <table class="plain-table">
+          <thead>
+            <tr><th>Case</th><th>PVS nodes</th><th>AB nodes</th><th>PVS Δ</th><th>Median ms</th><th>Native NPS</th><th>TT cuts / <span style="text-transform:none;">β</span> cuts</th><th>TT occ</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Opening (D8)</td><td class="num-cell">41,151</td><td class="num-cell">39,733</td><td class="num-cell accent-text">+3.6%</td><td class="num-cell">30 ms</td><td class="num-cell">1.37M/s</td><td class="num-cell">904 / 9,907</td><td class="num-cell">8,791</td></tr>
+            <tr><td>Midgame (D9)</td><td class="num-cell">69,771</td><td class="num-cell">77,284</td><td class="num-cell pass-text">−9.7%</td><td class="num-cell">41 ms</td><td class="num-cell">1.71M/s</td><td class="num-cell">5,688 / 19,529</td><td class="num-cell">19,239</td></tr>
+            <tr><td>Endgame (D12)</td><td class="num-cell">9,143</td><td class="num-cell">8,858</td><td class="num-cell accent-text">+3.2%</td><td class="num-cell">2.0 ms</td><td class="num-cell">4.50M/s</td><td class="num-cell">1,561 / 2,714</td><td class="num-cell">1,788</td></tr>
+            <tr class="is-agg"><td>Aggregate</td><td class="num-cell">120,065</td><td class="num-cell">125,875</td><td class="num-cell pass-text">−4.6%</td><td class="num-cell">73 ms</td><td class="num-cell">1.65M/s</td><td class="num-cell">8,153 / 32,150</td><td class="num-cell">—</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="cli-box">
+g++ -O3 -std=c++20 -static src/bitcheckers_engine.cpp -o bitcheckers.exe<br>
+./bitcheckers.exe --bench &nbsp;&nbsp;# PVS + Alpha-Beta + TT counters<br>
+./bitcheckers.exe --perft 7 # 7, 49, 302, 1469, 7361, 36768, 179740
+      </div>
+    </div>
+  </section>
+
+  <div class="shortcut-sheet" id="shortcut-sheet" hidden>
+    <div class="eyebrow" style="margin-bottom:6px;">Shortcuts</div>
+    <div class="shortcut-row"><span>Step ply</span><span class="shortcut-key">Left / Right</span></div>
+    <div class="shortcut-row"><span>Analyze</span><span class="shortcut-key">A</span></div>
+    <div class="shortcut-row"><span>New game</span><span class="shortcut-key">N</span></div>
+    <div class="shortcut-row"><span>Undo 2-ply</span><span class="shortcut-key">U</span></div>
+    <div class="shortcut-row"><span>Flip board</span><span class="shortcut-key">F</span></div>
+    <div class="shortcut-row"><span>Close / deselect</span><span class="shortcut-key">Esc</span></div>
+    <div class="shortcut-row"><span>Depth 3–9</span><span class="shortcut-key">3–9</span></div>
+  </div>
+
+  <script type="module">
+    import { TT_SIZE, WIN_SCORE, applyMove, evaluate, genMoves, popcnt } from './engine/checkers.js';
+    import {
+      POSITION_PRESETS,
+      boardToFEN,
+      createInitialState,
+      formatMoveNotation,
+      makeTelemetry,
+      validateFEN,
+    } from './state.js';
+    import {
+      checkGameOutcome,
+      getContinuationDests,
+      getDisplaySnapshot,
+      initDOMCache,
+      render,
+    } from './ui/render.js';
+
+    const dom = {
+      btnViewArena: document.getElementById('btn-view-arena'),
+      btnViewBench: document.getElementById('btn-view-bench'),
+      workspaceArena: document.getElementById('workspace-arena'),
+      benchmarkView: document.getElementById('benchmark-view'),
+      btnNew: document.getElementById('btn-new'),
+      btnUndo: document.getElementById('btn-undo'),
+      btnAnalyze: document.getElementById('btn-analyze'),
+      btnEngineToggle: document.getElementById('btn-engine-toggle'),
+      enginePopover: document.getElementById('engine-popover'),
+      depthSelect: document.getElementById('depth-select'),
+      timeSelect: document.getElementById('time-select'),
+      btnSearchMode: document.getElementById('btn-search-mode'),
+      btnTtMode: document.getElementById('btn-tt-mode'),
+      btnSide: document.getElementById('btn-side'),
+      btnFlip: document.getElementById('btn-flip'),
+      btnClearTt: document.getElementById('btn-clear-tt'),
+      btnHelp: document.getElementById('btn-help'),
+      sideConfirmBar: document.getElementById('side-confirm-bar'),
+      sideConfirmMsg: document.getElementById('side-confirm-msg'),
+      btnSideConfirm: document.getElementById('btn-side-confirm'),
+      btnSideCancel: document.getElementById('btn-side-cancel'),
+      btnEngineMove: document.getElementById('btn-engine-move'),
+      btnStop: document.getElementById('btn-stop'),
+      statusDot: document.getElementById('status-dot'),
+      statusText: document.getElementById('status-text'),
+      trayTopLabel: document.getElementById('tray-top-label'),
+      trayTopPips: document.getElementById('tray-top-pips'),
+      trayBotLabel: document.getElementById('tray-bot-label'),
+      trayBotPips: document.getElementById('tray-bot-pips'),
+      boardGrid: document.getElementById('board-grid'),
+      pathSvg: document.getElementById('path-svg'),
+      evalBarFill: document.getElementById('eval-bar-fill'),
+      evalBarLeftLbl: document.getElementById('eval-bar-left-lbl'),
+      evalBarScore: document.getElementById('eval-bar-score'),
+      btnRevPrev: document.getElementById('btn-rev-prev'),
+      btnRevNext: document.getElementById('btn-rev-next'),
+      movesStrip: document.getElementById('moves-strip'),
+      btnResumeHere: document.getElementById('btn-resume-here'),
+      btnLatest: document.getElementById('btn-latest'),
+      tabBtn_search: document.getElementById('tab-btn-search'),
+      tabBtn_position: document.getElementById('tab-btn-position'),
+      tabBtn_bits: document.getElementById('tab-btn-bits'),
+      tabPane_search: document.getElementById('tab-pane-search'),
+      tabPane_position: document.getElementById('tab-pane-position'),
+      tabPane_bits: document.getElementById('tab-pane-bits'),
+      heroBestMove: document.getElementById('hero-best-move'),
+      heroBestScore: document.getElementById('hero-best-score'),
+      heroBestDepth: document.getElementById('hero-best-depth'),
+      heroBestCtx: document.getElementById('hero-best-ctx'),
+      pvChips: document.getElementById('pv-chips'),
+      statNodes: document.getElementById('stat-nodes'),
+      statNps: document.getElementById('stat-nps'),
+      statTime: document.getElementById('stat-time'),
+      statTtHit: document.getElementById('stat-tt-hit'),
+      idBody: document.getElementById('id-body'),
+      ttOneLine: document.getElementById('tt-oneline'),
+      evalScaleLabel: document.getElementById('eval-scale-label'),
+      sparklineSvg: document.getElementById('sparkline-svg'),
+      loadInput: document.getElementById('load-input'),
+      loadError: document.getElementById('load-error'),
+      btnApplyLoad: document.getElementById('btn-apply-load'),
+      btnCopyFen: document.getElementById('btn-copy-fen'),
+      btnCopyPdn: document.getElementById('btn-copy-pdn'),
+      copyFeedback: document.getElementById('copy-feedback'),
+      presetGrid: document.getElementById('preset-grid'),
+      posRuleNote: document.getElementById('pos-rule-note'),
+      bbJumpBadge: document.getElementById('bb-jump-badge'),
+      bbLayer_all: document.getElementById('bb-layer-all'),
+      bbLayer_b: document.getElementById('bb-layer-b'),
+      bbLayer_r: document.getElementById('bb-layer-r'),
+      bbLayer_k: document.getElementById('bb-layer-k'),
+      bbLayer_last: document.getElementById('bb-layer-last'),
+      bitsBoard: document.getElementById('bits-board'),
+      bitsHoverReadout: document.getElementById('bits-hover-readout'),
+      bbHex_b: document.getElementById('bb-hex-b'),
+      bbHex_r: document.getElementById('bb-hex-r'),
+      bbHex_k: document.getElementById('bb-hex-k'),
+      bbHex_l: document.getElementById('bb-hex-l'),
+      bbHex_z: document.getElementById('bb-hex-z'),
+      railFooterTt: document.getElementById('rail-footer-tt'),
+      railFooterMeta: document.getElementById('rail-footer-meta'),
+      btnRunBench: document.getElementById('btn-run-bench'),
+      btnRunPerft: document.getElementById('btn-run-perft'),
+      benchTtBadge: document.getElementById('bench-tt-badge'),
+      benchSummary: document.getElementById('bench-summary'),
+      benchBody: document.getElementById('bench-body'),
+      benchTtBody: document.getElementById('bench-tt-body'),
+      perftBody: document.getElementById('perft-body'),
+      shortcutSheet: document.getElementById('shortcut-sheet'),
+      currentPvMoves: [],
+    };
+
+    let state = createInitialState();
+    initDOMCache(dom);
+
+    // Build preset buttons
+    dom.presetGrid.innerHTML = POSITION_PRESETS.map(p =>
+      `<button type="button" data-fen="${p.fen}">${p.label}</button>`
+    ).join('');
+
+    let worker = null;
+    function spawnWorker() {
+      if (worker) worker.terminate();
+      worker = new Worker('./engine/worker.js', { type: 'module' });
+      worker.onmessage = onWorkerMessage;
+      state.ttStats = { capacity: TT_SIZE, occupied: 0, occupancyPct: 0, memoryMB: 19 };
+      state.ttClearedByBench = false;
+    }
+    spawnWorker();
+
+    function syncLoadInputToView() {
+      const snap = getDisplaySnapshot(state);
+      dom.loadInput.value = boardToFEN(snap.bp, snap.rp, snap.kings, snap.side);
+    }
+
+    function cloneSearchRows(rows) {
+      return (rows || []).map(r => ({ ...r, pv: r.pv ? [...r.pv] : [] }));
+    }
+
+    let illegalTimer = null;
+    function flashIllegal(sq, reason = 'Illegal move') {
+      if (sq >= 0) state.flashIllegalSq = sq;
+      state.illegalHint = reason;
+      render(state, dom);
+      clearTimeout(illegalTimer);
+      illegalTimer = setTimeout(() => {
+        state.flashIllegalSq = -1;
+        state.illegalHint = '';
+        render(state, dom);
+      }, 1500);
+    }
+
+    function finishMoveSearch(bestMv, data) {
+      state.searching = false;
+      state.searchMode = null;
+      if (bestMv) {
+        const scoreCp = state.side === 0 ? data.score : -data.score;
+        const rowsCopy = cloneSearchRows(state.searchRows);
+        const searchTel = { ...state.telemetry, evalKind: 'search', scoreCp, stoppedByTime: Boolean(data.stoppedByTime) };
+        const ctx = `Search D${data.depth || state.depth} · ${state.usePvs ? 'PVS' : 'AB'}${data.stoppedByTime ? ' · time cap' : ''}`;
+        // Store engine's search snapshot on the originating ply too if desired, and on the resulting move ply
+        commitMove(bestMv, scoreCp, {
+          searchRows: rowsCopy,
+          searchContext: ctx,
+          telemetry: searchTel,
+          bestMv,
+        });
+      }
+      syncLoadInputToView();
+      render(state, dom);
+    }
+
+    function finishAnalyzeSearch(data) {
+      state.searching = false;
+      const ply = state.searchTargetPly;
+      const target = state.history[ply];
+      state.searchMode = null;
+      if (target) {
+        const scoreCp = target.side === 0 ? data.score : -data.score;
+        const telCopy = { ...state.telemetry, evalKind: 'analysis', scoreCp, stoppedByTime: Boolean(data.stoppedByTime) };
+        const ctx = `Analysis D${data.depth || state.depth} · ${state.usePvs ? 'PVS' : 'AB'}${data.stoppedByTime ? ' · time cap' : ''}`;
+        const bestMv = data.bestMv || state.latestBestMv || null;
+        target.scoreCp = scoreCp;
+        target.bestMv = bestMv;
+        target.searchRows = cloneSearchRows(state.searchRows);
+        target.searchContext = ctx;
+        target.telemetry = { ...telCopy };
+        target.ttSnap = { occupied: state.ttStats.occupied, capacity: state.ttStats.capacity };
+        if (ply === state.history.length - 1) {
+          state.searchContext = ctx;
+          state.telemetry = telCopy;
+          state.latestBestMv = bestMv;
+        }
+      }
+      render(state, dom);
+    }
+
+    function onWorkerMessage(e) {
+      const d = e.data;
+      if (d.type === 'tt_cleared') {
+        if (d.tt) state.ttStats = d.tt;
+        state.ttClearedByBench = false;
+        state.ttNote = '';
+        render(state, dom);
+        return;
+      }
+      if (d.type === 'bench_progress') {
+        state.benchmark.progressText = `Running ${d.currentCase} (${d.completed}/${d.total})…`;
+        render(state, dom);
+        return;
+      }
+      if (d.type === 'bench_done') {
+        state.benchmark.running = false;
+        state.benchmark.progressText = '';
+        state.benchmark.data = d;
+        if (d.tt) state.ttStats = d.tt;
+        if (d.ttClearedByBench) {
+          state.ttClearedByBench = true;
+          state.ttNote = 'TT cleared by benchmark';
+        }
+        render(state, dom);
+        return;
+      }
+      if (d.type === 'perft_progress') {
+        state.perft.progressText = `Perft D${d.depth}/${d.total}…`;
+        render(state, dom);
+        return;
+      }
+      if (d.type === 'perft_done') {
+        state.perft.running = false;
+        state.perft.progressText = '';
+        state.perft.rows = d.rows;
+        if (d.tt) state.ttStats = d.tt;
+        render(state, dom);
+        return;
+      }
+
+      if (d.id !== state.searchId) return;
+      const targetSnap = d.mode === 'analyze'
+        ? (state.history[state.searchTargetPly] || state)
+        : state;
+      const scoreCp = targetSnap.side === 0 ? d.score : -d.score;
+
+      if (d.type === 'depth') {
+        state.ttClearedByBench = false;
+        state.searchRows.push({
+          depth: d.depth,
+          score: scoreCp,
+          iterNodes: d.iterNodes,
+          iterMs: d.iterMs,
+          iterCachedTT: Boolean(d.iterCachedTT),
+          nodes: d.nodes,
+          ms: d.ms,
+          pv: d.pv || [],
+          pvSource: d.pvSource || 'PV',
+          pvExtCount: d.pvExtCount || 0,
+        });
+        state.latestBestMv = d.bestMv;
+        state.telemetry = {
+          depth: d.depth,
+          targetDepth: state.depth,
+          nodes: d.nodes,
+          qnodes: d.qnodes,
+          nps: d.nps,
+          ms: d.ms,
+          subMs: d.subMs,
+          ttProbes: d.ttProbes,
+          ttOrderHits: d.ttOrderHits,
+          ttHits: d.ttHits,
+          ttCutoffs: d.ttCutoffs,
+          cutoffs: d.cutoffs,
+          pvsResearches: d.pvsResearches,
+          scoreCp,
+          evalKind: d.mode === 'analyze' ? 'analysis' : 'search',
+          usePvs: d.usePvs,
+          stoppedByTime: false,
+        };
+        if (d.tt) state.ttStats = d.tt;
+        state.searchContext = `${d.mode === 'analyze' ? 'Analyzing' : 'Searching'} D${d.depth} · ${d.usePvs ? 'PVS' : 'AB'}`;
+        render(state, dom);
+      } else if (d.type === 'done') {
+        if (d.tt) state.ttStats = d.tt;
+        if (d.mode === 'analyze') finishAnalyzeSearch(d);
+        else finishMoveSearch(d.bestMv || state.latestBestMv, d);
+      }
+    }
+
+    function startEngineSearch(mode = 'move') {
+      if (state.benchmark.running || state.perft.running) return;
+      const targetPly = mode === 'analyze' ? state.viewPly : (state.history.length - 1);
+      const targetSnap = state.history[targetPly] || state;
+      if (checkGameOutcome(targetSnap.bp, targetSnap.rp, targetSnap.kings, targetSnap.side)) return;
+
+      state.searching = true;
+      state.searchMode = mode;
+      state.searchTargetPly = targetPly;
+      state.searchId++;
+      state.searchRows = [];
+      state.latestBestMv = null;
+      state.illegalHint = '';
+      state.pendingSideSwitch = false;
+      state.engineMenuOpen = false;
+      state.ttClearedByBench = false;
+      state.searchContext = `${mode === 'analyze' ? 'Analyzing' : 'Searching'} · ${state.usePvs ? 'PVS' : 'AB'}`;
+      render(state, dom);
+
+      worker.postMessage({
+        type: 'search',
+        id: state.searchId,
+        mode,
+        bp: targetSnap.bp,
+        rp: targetSnap.rp,
+        kings: targetSnap.kings,
+        side: targetSnap.side,
+        maxDepth: state.depth,
+        thinkTimeMs: state.thinkTimeMs,
+        usePvs: state.usePvs,
+        persistTT: state.persistTT,
+      });
+    }
+
+    function commitMove(mv, overrideScoreCp = null, snapshotMeta = null) {
+      const moverSide = state.side;
+      const [nbp, nrp, nkings] = applyMove(state.bp, state.rp, state.kings, moverSide, mv);
+      const nextSide = moverSide ^ 1;
+      const outcome = checkGameOutcome(nbp, nrp, nkings, nextSide);
+
+      let scoreCp, evalKind;
+      if (outcome) {
+        scoreCp = moverSide === 0 ? WIN_SCORE : -WIN_SCORE;
+        evalKind = 'terminal';
+      } else if (overrideScoreCp !== null) {
+        scoreCp = overrideScoreCp;
+        evalKind = snapshotMeta?.telemetry?.evalKind || 'search';
+      } else {
+        scoreCp = evaluate(nbp, nrp, nkings, 0);
+        evalKind = 'static';
+      }
+
+      const notation = formatMoveNotation(mv);
+      const lastMove = { src: mv.src, dst: mv.dst, path: mv.path ? [...mv.path] : [] };
+      const rows = snapshotMeta ? snapshotMeta.searchRows : [];
+      const ctx = outcome || (snapshotMeta ? snapshotMeta.searchContext : `Static eval (after ${notation})`);
+      const tel = snapshotMeta
+        ? { ...snapshotMeta.telemetry, scoreCp, evalKind: outcome ? 'terminal' : evalKind }
+        : makeTelemetry(scoreCp, evalKind);
+
+      state.bp = nbp;
+      state.rp = nrp;
+      state.kings = nkings;
+      state.side = nextSide;
+      state.selectedSq = -1;
+      state.multiJumpState = null;
+      state.hoverMove = null;
+      state.lastMove = lastMove;
+      state.searchRows = cloneSearchRows(rows);
+      state.searchContext = ctx;
+      state.telemetry = { ...tel };
+      state.history.push({
+        bp: nbp,
+        rp: nrp,
+        kings: nkings,
+        side: nextSide,
+        move: mv,
+        lastMove,
+        bestMv: snapshotMeta?.bestMv || null,
+        notation,
+        scoreCp,
+        staticCp: evaluate(nbp, nrp, nkings, 0),
+        searchRows: cloneSearchRows(rows),
+        searchContext: ctx,
+        telemetry: { ...tel },
+        ttSnap: { occupied: state.ttStats.occupied, capacity: state.ttStats.capacity },
+      });
+      state.viewPly = state.history.length - 1;
+    }
+
+    function tryStepOrComplete(sq) {
+      const snap = getDisplaySnapshot(state);
+      if (snap.isReview) {
+        flashIllegal(sq, 'Review mode — click Resume here');
+        return;
+      }
+      if (checkGameOutcome(state.bp, state.rp, state.kings, state.side)) {
+        flashIllegal(sq, 'Game over — click New');
+        return;
+      }
+      if (state.searching) {
+        flashIllegal(-1, 'Searching — click Stop first');
+        return;
+      }
+      if (state.side !== state.humanSide) {
+        flashIllegal(sq, 'Engine paused — open Engine menu');
+        return;
+      }
+
+      const legal = genMoves(state.bp, state.rp, state.kings, state.side, false);
+
+      if (state.multiJumpState) {
+        const cont = getContinuationDests(state, snap);
+        const step = cont.find(c => c.dst === sq);
+        if (!step) {
+          flashIllegal(sq, 'Finish multi-jump chain');
+          return;
+        }
+        const nextCap = (state.multiJumpState.capMask | step.midM) >>> 0;
+        const nextPath = [...state.multiJumpState.path, step.dst];
+        const promo = !state.multiJumpState.isKing && ((state.side === 0 && step.dst < 4) || (state.side === 1 && step.dst >= 28));
+        state.multiJumpState = {
+          origSrc: state.multiJumpState.origSrc,
+          curSq: step.dst,
+          capMask: nextCap,
+          path: nextPath,
+          isKing: state.multiJumpState.isKing,
+        };
+        const further = promo ? [] : getContinuationDests(state, snap);
+        if (further.length === 0) {
+          const matched = legal.find(m => m.src === state.multiJumpState.origSrc && m.dst === step.dst && m.cap === nextCap) ||
+            { src: state.multiJumpState.origSrc, dst: step.dst, cap: nextCap, promo, path: nextPath };
+          commitMove(matched);
+          syncLoadInputToView();
+          render(state, dom);
+          if (!checkGameOutcome(state.bp, state.rp, state.kings, state.side)) startEngineSearch('move');
+        } else {
+          state.illegalHint = '';
+          render(state, dom);
+        }
+        return;
+      }
+
+      const mine = state.side === 0 ? state.bp : state.rp;
+      const m = (1 << sq) >>> 0;
+      if (mine & m) {
+        if (legal.some(mv => mv.src === sq)) {
+          state.selectedSq = sq;
+          state.illegalHint = '';
+          render(state, dom);
+        } else {
+          const mustCap = legal.length > 0 && legal[0].cap !== 0;
+          flashIllegal(sq, mustCap ? 'Capture required' : 'Piece blocked');
+        }
+        return;
+      }
+
+      if (state.selectedSq >= 0) {
+        const fullMatch = legal.find(mv => mv.src === state.selectedSq && mv.dst === sq);
+        const partialFirst = legal.find(mv => mv.src === state.selectedSq && mv.cap && mv.path && mv.path[0] === sq);
+
+        if (partialFirst && (!fullMatch || partialFirst.path.length > 1)) {
+          const isK = (state.kings & ((1 << state.selectedSq) >>> 0)) !== 0;
+          const snap2 = getDisplaySnapshot(state);
+          state.multiJumpState = { origSrc: state.selectedSq, curSq: state.selectedSq, capMask: 0, path: [], isKing: isK };
+          const cont = getContinuationDests(state, snap2);
+          const step = cont.find(c => c.dst === sq);
+          if (step) {
+            state.multiJumpState = { origSrc: state.selectedSq, curSq: sq, capMask: step.midM, path: [sq], isKing: isK };
+            const more = (!isK && ((state.side === 0 && sq < 4) || (state.side === 1 && sq >= 28))) ? [] : getContinuationDests(state, snap2);
+            if (more.length === 0 && fullMatch) {
+              commitMove(fullMatch);
+              syncLoadInputToView();
+              render(state, dom);
+              if (!checkGameOutcome(state.bp, state.rp, state.kings, state.side)) startEngineSearch('move');
+            } else {
+              state.illegalHint = '';
+              render(state, dom);
+            }
+            return;
+          }
+          state.multiJumpState = null;
+        }
+
+        if (fullMatch) {
+          commitMove(fullMatch);
+          syncLoadInputToView();
+          render(state, dom);
+          if (!checkGameOutcome(state.bp, state.rp, state.kings, state.side)) startEngineSearch('move');
+        } else {
+          flashIllegal(sq, `Illegal square ${sq + 1}`);
+        }
+      } else {
+        flashIllegal(sq, 'Select one of your pieces');
+      }
+    }
+
+    // Board pointer drag + bidirectional hover
+    let dragInfo = null;
+    dom.boardGrid.addEventListener('pointerdown', (e) => {
+      state.engineMenuOpen = false;
+      const cell = e.target.closest('.sq-dark');
+      if (!cell) {
+        if (e.target.closest('.sq-light')) flashIllegal(-1, 'Play on dark squares');
+        return;
+      }
+      const sq = parseInt(cell.dataset.sq, 10);
+      if (isNaN(sq) || sq < 0) return;
+
+      const snap = getDisplaySnapshot(state);
+      const outcome = checkGameOutcome(state.bp, state.rp, state.kings, state.side);
+      const interactive = !snap.isReview && !outcome && !state.searching && state.side === state.humanSide;
+      const mine = state.side === 0 ? state.bp : state.rp;
+      if (interactive && !state.multiJumpState && (mine & ((1 << sq) >>> 0))) {
+        const legal = genMoves(state.bp, state.rp, state.kings, state.side, false);
+        if (legal.some(mv => mv.src === sq)) {
+          state.selectedSq = sq;
+          state.illegalHint = '';
+          render(state, dom);
+          const pieceEl = cell.querySelector('.piece');
+          if (pieceEl) {
+            const ghost = pieceEl.cloneNode(true);
+            ghost.classList.add('drag-ghost');
+            ghost.style.left = `${e.clientX}px`;
+            ghost.style.top = `${e.clientY}px`;
+            document.body.appendChild(ghost);
+            dragInfo = { srcSq: sq, ghost, startX: e.clientX, startY: e.clientY, moved: false };
+          }
+          return;
+        }
+      }
+      tryStepOrComplete(sq);
+    });
+
+    function setHoverSq(sq) {
+      if (state.hoverSq === sq) return;
+      state.hoverSq = sq;
+      render(state, dom);
+    }
+    dom.boardGrid.addEventListener('pointermove', (e) => {
+      const cell = e.target.closest('.sq-dark');
+      const sq = cell ? parseInt(cell.dataset.sq, 10) : -1;
+      setHoverSq(isNaN(sq) ? -1 : sq);
+    });
+    dom.boardGrid.addEventListener('pointerleave', () => setHoverSq(-1));
+    dom.bitsBoard.addEventListener('pointermove', (e) => {
+      const cell = e.target.closest('.bit-dark');
+      const sq = cell ? parseInt(cell.dataset.sq, 10) : -1;
+      setHoverSq(isNaN(sq) ? -1 : sq);
+    });
+    dom.bitsBoard.addEventListener('pointerleave', () => setHoverSq(-1));
+
+    window.addEventListener('pointermove', (e) => {
+      if (!dragInfo) return;
+      if (Math.hypot(e.clientX - dragInfo.startX, e.clientY - dragInfo.startY) > 4) dragInfo.moved = true;
+      dragInfo.ghost.style.left = `${e.clientX}px`;
+      dragInfo.ghost.style.top = `${e.clientY}px`;
+    });
+    window.addEventListener('pointerup', (e) => {
+      if (!dragInfo) return;
+      const { srcSq, ghost, moved } = dragInfo;
+      ghost.remove();
+      dragInfo = null;
+      if (!moved) return;
+      const el = document.elementFromPoint(e.clientX, e.clientY);
+      const cell = el && el.closest('.sq-dark');
+      if (cell) {
+        const dstSq = parseInt(cell.dataset.sq, 10);
+        if (!isNaN(dstSq) && dstSq >= 0 && dstSq !== srcSq) tryStepOrComplete(dstSq);
+      } else if (el && el.closest('.sq-light')) {
+        flashIllegal(-1, 'Play on dark squares');
+      }
+    });
+
+    // PV chip hover preview on hero board
+    dom.pvChips.addEventListener('pointerover', (e) => {
+      const btn = e.target.closest('.pv-chip');
+      if (!btn) return;
+      const idx = parseInt(btn.dataset.pvIdx, 10);
+      const mv = dom.currentPvMoves[idx];
+      if (mv && state.hoverMove !== mv) {
+        state.hoverMove = mv;
+        render(state, dom);
+      }
+    });
+    dom.pvChips.addEventListener('pointerleave', () => {
+      if (state.hoverMove) {
+        state.hoverMove = null;
+        render(state, dom);
+      }
+    });
+
+    function newGame(keepSettings = true) {
+      if (state.searching || state.benchmark.running || state.perft.running) spawnWorker();
+      else worker.postMessage({ type: 'clearTT' });
+      const prev = {
+        depth: state.depth,
+        thinkTimeMs: state.thinkTimeMs,
+        flipped: state.flipped,
+        humanSide: state.humanSide,
+        usePvs: state.usePvs,
+        persistTT: state.persistTT,
+        viewMode: state.viewMode,
+        railTab: state.railTab,
+        bbLayer: state.bbLayer,
+        benchmark: state.benchmark,
+        perft: state.perft,
+      };
+      state = createInitialState();
+      if (keepSettings) Object.assign(state, prev);
+      state.benchmark.running = false;
+      state.perft.running = false;
+      state.ttClearedByBench = false;
+      dom.copyFeedback.textContent = '';
+      syncLoadInputToView();
+      render(state, dom);
+      if (state.humanSide === 1) startEngineSearch('move');
+    }
+
+    function applyFenString(rawText) {
+      const res = validateFEN(rawText);
+      if (!res.ok) {
+        state.loadError = res.error;
+        render(state, dom);
+        return false;
+      }
+      if (state.searching || state.benchmark.running || state.perft.running) spawnWorker();
+      else worker.postMessage({ type: 'clearTT' });
+
+      state.bp = res.bp;
+      state.rp = res.rp;
+      state.kings = res.kings;
+      state.side = res.side;
+      state.initialCounts = { b: popcnt(res.bp), r: popcnt(res.rp) };
+      state.selectedSq = -1;
+      state.multiJumpState = null;
+      state.hoverMove = null;
+      state.lastMove = null;
+      state.latestBestMv = null;
+      state.illegalHint = '';
+      state.pendingSideSwitch = false;
+      state.loadError = '';
+      state.ttClearedByBench = false;
+      state.benchmark.running = false;
+      state.perft.running = false;
+      dom.loadInput.value = boardToFEN(res.bp, res.rp, res.kings, res.side);
+
+      const outcome = checkGameOutcome(state.bp, state.rp, state.kings, state.side);
+      const staticCp = evaluate(state.bp, state.rp, state.kings, 0);
+      const initCp = outcome ? (state.side === 0 ? -WIN_SCORE : WIN_SCORE) : staticCp;
+      const evalKind = outcome ? 'terminal' : 'static';
+      const ctx = outcome || 'Static eval (Loaded)';
+      const initTel = makeTelemetry(initCp, evalKind);
+
+      state.searchRows = [];
+      state.searchContext = ctx;
+      state.telemetry = { ...initTel };
+      state.history = [{
+        bp: state.bp,
+        rp: state.rp,
+        kings: state.kings,
+        side: state.side,
+        move: null,
+        lastMove: null,
+        bestMv: null,
+        notation: 'Loaded',
+        scoreCp: initCp,
+        staticCp,
+        searchRows: [],
+        searchContext: ctx,
+        telemetry: { ...initTel },
+        ttSnap: { occupied: 0, capacity: TT_SIZE },
+      }];
+      state.viewPly = 0;
+      render(state, dom);
+      if (!outcome && state.side !== state.humanSide) startEngineSearch('move');
+      return true;
+    }
+
+    function undoTwoPlies() {
+      if (state.searching || state.history.length <= 1) return;
+      const drop = state.history.length >= 3 ? 2 : 1;
+      state.history.length -= drop;
+      const last = state.history[state.history.length - 1];
+      state.bp = last.bp;
+      state.rp = last.rp;
+      state.kings = last.kings;
+      state.side = last.side;
+      state.viewPly = state.history.length - 1;
+      state.selectedSq = -1;
+      state.multiJumpState = null;
+      state.hoverMove = null;
+      state.illegalHint = '';
+      state.pendingSideSwitch = false;
+      state.lastMove = last.lastMove || null;
+      state.latestBestMv = last.bestMv || null;
+      state.searchRows = cloneSearchRows(last.searchRows);
+      state.searchContext = last.searchContext || 'Static eval';
+      state.telemetry = { ...(last.telemetry || makeTelemetry(last.scoreCp || 0, 'static')) };
+      syncLoadInputToView();
+      render(state, dom);
+    }
+
+    function setViewPly(ply) {
+      const clamped = Math.max(0, Math.min(state.history.length - 1, ply));
+      if (state.searching && state.searchMode === 'analyze') {
+        spawnWorker();
+        state.searching = false;
+        state.searchMode = null;
+      }
+      state.viewPly = clamped;
+      state.selectedSq = -1;
+      state.multiJumpState = null;
+      state.hoverMove = null;
+      state.illegalHint = '';
+      syncLoadInputToView();
+      render(state, dom);
+    }
+
+    // Resume FROM currently viewed ply — truncates future history cleanly (no future leak!)
+    function resumeFromViewedPly() {
+      if (state.viewPly >= state.history.length - 1) return;
+      if (state.searching) {
+        spawnWorker();
+        state.searching = false;
+        state.searchMode = null;
+      }
+      state.history.length = state.viewPly + 1;
+      const snap = state.history[state.viewPly];
+      state.bp = snap.bp;
+      state.rp = snap.rp;
+      state.kings = snap.kings;
+      state.side = snap.side;
+      state.lastMove = snap.lastMove || null;
+      state.latestBestMv = snap.bestMv || null;
+      state.searchRows = cloneSearchRows(snap.searchRows);
+      state.searchContext = snap.searchContext || 'Static eval';
+      state.telemetry = { ...(snap.telemetry || makeTelemetry(snap.scoreCp || 0, 'static')) };
+      state.selectedSq = -1;
+      state.multiJumpState = null;
+      state.hoverMove = null;
+      syncLoadInputToView();
+      render(state, dom);
+    }
+
+    function performSideSwitch() {
+      state.pendingSideSwitch = false;
+      state.humanSide ^= 1;
+      state.flipped = state.humanSide === 1;
+      newGame(true);
+    }
+
+    function buildPDN() {
+      const tokens = [];
+      for (let i = 1; i < state.history.length; i++) {
+        if (i % 2 === 1) tokens.push(`${((i - 1) >> 1) + 1}.`);
+        tokens.push(state.history[i].notation);
+      }
+      return tokens.join(' ') || boardToFEN(state.bp, state.rp, state.kings, state.side);
+    }
+
+    let copyTimer = null;
+    async function copyTextVerified(text, label) {
+      clearTimeout(copyTimer);
+      try {
+        if (!navigator.clipboard || !navigator.clipboard.writeText) throw new Error('no clipboard');
+        await navigator.clipboard.writeText(text);
+        dom.copyFeedback.textContent = `Copied ${label}.`;
+        dom.copyFeedback.classList.remove('is-err');
+      } catch {
+        dom.loadInput.value = text;
+        dom.copyFeedback.textContent = `Clipboard blocked — ${label} placed in box above.`;
+        dom.copyFeedback.classList.add('is-err');
+        dom.loadInput.focus();
+        dom.loadInput.select();
+      }
+      copyTimer = setTimeout(() => { dom.copyFeedback.textContent = ''; }, 3000);
+    }
+
+    // Event bindings
+    dom.btnViewArena.onclick = () => { state.viewMode = 'arena'; render(state, dom); };
+    dom.btnViewBench.onclick = () => { state.viewMode = 'benchmark'; render(state, dom); };
+    dom.btnNew.onclick = () => newGame(true);
+    dom.btnUndo.onclick = undoTwoPlies;
+    dom.btnAnalyze.onclick = () => { if (!state.searching) startEngineSearch('analyze'); };
+    dom.btnEngineToggle.onclick = (e) => {
+      e.stopPropagation();
+      state.engineMenuOpen = !state.engineMenuOpen;
+      render(state, dom);
+    };
+    document.addEventListener('click', (e) => {
+      if (state.engineMenuOpen && !e.target.closest('.engine-wrap')) {
+        state.engineMenuOpen = false;
+        state.pendingSideSwitch = false;
+        render(state, dom);
+      }
+    });
+    dom.depthSelect.onchange = () => { state.depth = parseInt(dom.depthSelect.value, 10); render(state, dom); };
+    dom.timeSelect.onchange = () => { state.thinkTimeMs = parseInt(dom.timeSelect.value, 10); render(state, dom); };
+    dom.btnSearchMode.onclick = () => { state.usePvs = !state.usePvs; render(state, dom); };
+    dom.btnTtMode.onclick = () => {
+      state.persistTT = !state.persistTT;
+      if (!state.persistTT) worker.postMessage({ type: 'clearTT' });
+      render(state, dom);
+    };
+    dom.btnSide.onclick = () => {
+      if (state.history.length > 1) {
+        const nextSideName = state.humanSide === 0 ? 'Red' : 'Black';
+        dom.sideConfirmMsg.textContent = `Switch to ${nextSideName} and reset (${state.history.length - 1} plies)?`;
+        state.pendingSideSwitch = true;
+        render(state, dom);
+      } else {
+        performSideSwitch();
+      }
+    };
+    dom.btnSideConfirm.onclick = performSideSwitch;
+    dom.btnSideCancel.onclick = () => { state.pendingSideSwitch = false; render(state, dom); };
+    dom.btnFlip.onclick = () => { state.flipped = !state.flipped; render(state, dom); };
+    dom.btnClearTt.onclick = () => { if (!state.searching) worker.postMessage({ type: 'clearTT' }); };
+    dom.btnHelp.onclick = () => { state.showShortcuts = !state.showShortcuts; state.engineMenuOpen = false; render(state, dom); };
+    dom.btnEngineMove.onclick = () => { if (!state.searching) startEngineSearch('move'); };
+    dom.btnStop.onclick = () => {
+      if (!state.searching) return;
+      const mode = state.searchMode;
+      spawnWorker();
+      if (mode === 'analyze') {
+        state.searching = false;
+        state.searchMode = null;
+        if (state.searchRows.length > 0) {
+          const lastRow = state.searchRows[state.searchRows.length - 1];
+          const target = state.history[state.searchTargetPly];
+          if (target) {
+            target.searchRows = cloneSearchRows(state.searchRows);
+            target.telemetry = { ...state.telemetry };
+            target.scoreCp = state.telemetry.scoreCp;
+            target.bestMv = state.latestBestMv;
+            target.searchContext = `Stopped @ D${lastRow.depth}`;
+            if (state.searchTargetPly === state.history.length - 1) state.searchContext = target.searchContext;
+          }
+        }
+        render(state, dom);
+      } else {
+        const mv = state.latestBestMv || genMoves(state.bp, state.rp, state.kings, state.side, false)[0];
+        if (state.searchRows.length > 0) {
+          finishMoveSearch(mv, {
+            depth: state.telemetry.depth || 1,
+            score: state.side === 0 ? state.telemetry.scoreCp : -state.telemetry.scoreCp,
+            stoppedByTime: false,
+          });
+        } else {
+          state.searching = false;
+          state.searchMode = null;
+          if (mv) commitMove(mv, null, null);
+          render(state, dom);
+        }
+      }
+    };
+
+    dom.btnRevPrev.onclick = () => setViewPly(state.viewPly - 1);
+    dom.btnRevNext.onclick = () => setViewPly(state.viewPly + 1);
+    dom.btnResumeHere.onclick = resumeFromViewedPly;
+    dom.btnLatest.onclick = () => setViewPly(state.history.length - 1);
+    dom.movesStrip.addEventListener('click', (e) => {
+      const btn = e.target.closest('.strip-pill');
+      if (!btn) return;
+      setViewPly(parseInt(btn.dataset.ply, 10));
+    });
+
+    for (const tab of ['search', 'position', 'bits']) {
+      dom[`tabBtn_${tab}`].onclick = () => {
+        state.railTab = tab;
+        if (tab === 'position') syncLoadInputToView();
+        render(state, dom);
+      };
+    }
+    for (const layer of ['all', 'b', 'r', 'k', 'last']) {
+      dom[`bbLayer_${layer}`].onclick = () => {
+        state.bbLayer = layer;
+        render(state, dom);
+      };
+    }
+
+    dom.loadInput.addEventListener('input', () => {
+      if (state.loadError) {
+        state.loadError = '';
+        render(state, dom);
+      }
+    });
+    dom.btnApplyLoad.onclick = () => applyFenString(dom.loadInput.value);
+    dom.btnCopyFen.onclick = () => {
+      const snap = getDisplaySnapshot(state);
+      copyTextVerified(boardToFEN(snap.bp, snap.rp, snap.kings, snap.side), 'FEN');
+    };
+    dom.btnCopyPdn.onclick = () => copyTextVerified(buildPDN(), 'PDN');
+    dom.presetGrid.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-fen]');
+      if (!btn) return;
+      applyFenString(btn.dataset.fen);
+    });
+
+    dom.btnRunBench.onclick = () => {
+      if (state.searching || state.benchmark.running || state.perft.running) return;
+      state.benchmark.running = true;
+      state.benchmark.progressText = 'Warming up…';
+      render(state, dom);
+      worker.postMessage({ type: 'benchmark', id: ++state.searchId, runs: 5, warmup: 1 });
+    };
+    dom.btnRunPerft.onclick = () => {
+      if (state.searching || state.benchmark.running || state.perft.running) return;
+      state.perft.running = true;
+      state.perft.progressText = 'Running D1–D7…';
+      render(state, dom);
+      worker.postMessage({ type: 'perft', id: ++state.searchId, maxDepth: 7 });
+    };
+
+    window.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+      if (e.key === 'ArrowLeft') setViewPly(state.viewPly - 1);
+      else if (e.key === 'ArrowRight') setViewPly(state.viewPly + 1);
+      else if (e.key === 'n' || e.key === 'N') newGame(true);
+      else if (e.key === 'u' || e.key === 'U') undoTwoPlies();
+      else if (e.key === 'f' || e.key === 'F') { state.flipped = !state.flipped; render(state, dom); }
+      else if (e.key === 'a' || e.key === 'A') { if (!state.searching) startEngineSearch('analyze'); }
+      else if (e.key === 'Escape') {
+        state.selectedSq = -1;
+        state.multiJumpState = null;
+        state.showShortcuts = false;
+        state.engineMenuOpen = false;
+        state.pendingSideSwitch = false;
+        state.hoverMove = null;
+        state.illegalHint = '';
+        state.flashIllegalSq = -1;
+        render(state, dom);
+      }
+      else if (e.key === '?') { state.showShortcuts = !state.showShortcuts; render(state, dom); }
+      else if (/^[3-9]$/.test(e.key)) { state.depth = parseInt(e.key, 10); render(state, dom); }
+    });
+
+    syncLoadInputToView();
+    render(state, dom);
+  </script>
+</body>
+</html>
