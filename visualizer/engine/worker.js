@@ -29,9 +29,9 @@ function parseBoard32(str, side) {
 }
 
 const BENCH_SUITE = [
-  { name: 'Opening', caseId: 'opening_d8', board: 'rrrrrrrrrrrr........bbbbbbbbbbbb', side: 0, depth: 8 },
-  { name: 'Midgame Tactical', caseId: 'midgame_d9', board: '.rr.r.r.r..b..r..b..b.b..b.b.b..', side: 0, depth: 9 },
-  { name: 'Endgame', caseId: 'endgame_d12', board: '....R.......B....r......b.......', side: 0, depth: 12 },
+  { name: 'Opening', caseId: 'opening_d8', board: 'rrrrrrrrrrrr........bbbbbbbbbbbb', side: 0, depth: 8, nativeNodes: 41151 },
+  { name: 'Midgame tactical', caseId: 'midgame_d9', board: '.rr.r.r.r..b..r..b..b.b..b.b.b..', side: 0, depth: 9, nativeNodes: 69771 },
+  { name: 'Endgame', caseId: 'endgame_d12', board: '....R.......B....r......b.......', side: 0, depth: 12, nativeNodes: 9143 },
 ];
 
 const KNOWN_PERFT = [
@@ -103,16 +103,22 @@ function runBenchmarkSuite(id, runs = 5, warmup = 1) {
     totalTtCutoffs += pvsRes.ttCutoffs;
     totalCutoffs += pvsRes.cutoffs;
 
+    const minMs = Math.min(...pvsTimes);
+    const maxMs = Math.max(...pvsTimes);
+    const spreadPct = pvsMedMs > 0 ? ((maxMs - minMs) * 100) / pvsMedMs : 0;
+
     results.push({
       name: c.name,
       caseId: c.caseId,
       depth: pvsRes.depth,
       score: pvsRes.score,
       nodes: pvsRes.nodes,
+      nativeNodes: c.nativeNodes,
       qnodes: pvsRes.qnodes,
       ms: pvsMedMs,
-      minMs: Math.min(...pvsTimes),
-      maxMs: Math.max(...pvsTimes),
+      minMs,
+      maxMs,
+      spreadPct,
       nps: pvsNps,
       ttProbes: pvsRes.ttProbes,
       ttOrderHits: pvsRes.ttOrderHits,
@@ -158,6 +164,7 @@ function runBenchmarkSuite(id, runs = 5, warmup = 1) {
     totalTtHits,
     totalTtCutoffs,
     totalCutoffs,
+    ttClearedByBench: true,
     tt: getTTStats(),
   });
 }
@@ -180,7 +187,7 @@ function runPerftSuite(id, maxDepth = 7) {
     });
     self.postMessage({ type: 'perft_progress', id, depth: item.depth, total: maxDepth });
   }
-  self.postMessage({ type: 'perft_done', id, rows });
+  self.postMessage({ type: 'perft_done', id, rows, tt: getTTStats() });
 }
 
 self.onmessage = (e) => {
@@ -224,25 +231,33 @@ self.onmessage = (e) => {
   let bestMv = legal.length > 0 ? legal[0] : null;
   let bestScore = 0;
   let reachedDepth = 0;
+  let stoppedByTime = false;
 
   for (let d = 1; d <= maxDepth; d++) {
     const iterT0 = performance.now();
     const iterStartNodes = stats.nodes;
+    const iterStartTtCuts = stats.ttCutoffs;
     const sc = negamax(bp >>> 0, rp >>> 0, kings >>> 0, side, d, -INF, INF, 0, {
       usePvs,
       deadlineMs,
     });
-    if (isSearchTimedOut()) break;
+    if (isSearchTimedOut()) {
+      stoppedByTime = true;
+      break;
+    }
 
     reachedDepth = d;
     bestScore = sc;
     const iterNodes = stats.nodes - iterStartNodes;
+    const iterTtCuts = stats.ttCutoffs - iterStartTtCuts;
+    const iterCachedTT = iterNodes <= 1 && iterTtCuts >= 1;
     const iterMs = Math.max(0, performance.now() - iterT0);
     const cumMs = Math.max(0, performance.now() - t0);
 
     const te = lookupTTMove(bp >>> 0, rp >>> 0, kings >>> 0, side);
     if (te && te.bestKey) {
-      const matched = legal.find(m => moveKey(m) === te.bestKey);
+      const matched = legal.find(m => moveKey(m) === te.bestKey && ((m.path && m.path.length > 0 ? m.path[0] : m.dst) === te.bestHop))
+        || legal.find(m => moveKey(m) === te.bestKey);
       if (matched) bestMv = matched;
     }
 
@@ -258,6 +273,7 @@ self.onmessage = (e) => {
       score: bestScore,
       iterNodes,
       iterMs,
+      iterCachedTT,
       nodes: stats.nodes,
       qnodes: stats.qnodes,
       ttProbes: stats.ttProbes,
@@ -272,12 +288,16 @@ self.onmessage = (e) => {
       bestMv,
       pv: pvInfo.moves,
       pvSource: pvInfo.source,
+      pvExtCount: pvInfo.extCount,
       usePvs,
       tt: getTTStats(),
     });
 
     if (Math.abs(bestScore) >= WIN_SCORE - 100) break;
-    if (thinkTimeMs > 0 && cumMs >= thinkTimeMs) break;
+    if (thinkTimeMs > 0 && cumMs >= thinkTimeMs) {
+      stoppedByTime = true;
+      break;
+    }
   }
 
   const totalMs = Math.max(0, performance.now() - t0);
@@ -299,6 +319,7 @@ self.onmessage = (e) => {
     ms: totalMs,
     nps: subMs ? null : Math.round((stats.nodes * 1000) / totalMs),
     subMs,
+    stoppedByTime,
     bestMv,
     usePvs,
     tt: getTTStats(),

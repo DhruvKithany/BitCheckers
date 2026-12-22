@@ -34,28 +34,33 @@ export const popcnt = x => {
   return (((x + (x >>> 4)) & 0x0F0F0F0F) * 0x01010101) >>> 24;
 };
 
-// Deterministic 64-bit (split into 2x32-bit) Zobrist tables: [0]=b, [1]=B, [2]=r, [3]=R
+// Deterministic 64-bit SplitMix64 Zobrist tables (exact parity with src/bitcheckers_engine.cpp)
+// Computed once at module init with BigInt, stored as 2x32-bit Uint32Arrays for zero runtime BigInt cost.
 const Z_HI = [new Uint32Array(32), new Uint32Array(32), new Uint32Array(32), new Uint32Array(32)];
 const Z_LO = [new Uint32Array(32), new Uint32Array(32), new Uint32Array(32), new Uint32Array(32)];
 let Z_SIDE_HI = 0;
 let Z_SIDE_LO = 0;
 
 (function initZobrist() {
-  let s = 0x9E3779B9;
-  const next32 = () => {
-    s = (s + 0x6D2B79F5) >>> 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return (t ^ (t >>> 14)) >>> 0;
+  const MASK64 = (1n << 64n) - 1n;
+  let state = 0x9E3779B97F4A7C15n;
+  const next64 = () => {
+    state = (state + 0x9E3779B97F4A7C15n) & MASK64;
+    let z = state;
+    z = ((z ^ (z >> 30n)) * 0xBF58476D1CE4E5B9n) & MASK64;
+    z = ((z ^ (z >> 27n)) * 0x94D049BB133111EBn) & MASK64;
+    return (z ^ (z >> 31n)) & MASK64;
   };
   for (let p = 0; p < 4; p++) {
     for (let sq = 0; sq < 32; sq++) {
-      Z_HI[p][sq] = next32();
-      Z_LO[p][sq] = next32();
+      const k = next64();
+      Z_HI[p][sq] = Number((k >> 32n) & 0xFFFFFFFFn) >>> 0;
+      Z_LO[p][sq] = Number(k & 0xFFFFFFFFn) >>> 0;
     }
   }
-  Z_SIDE_HI = next32();
-  Z_SIDE_LO = next32();
+  const sk = next64();
+  Z_SIDE_HI = Number((sk >> 32n) & 0xFFFFFFFFn) >>> 0;
+  Z_SIDE_LO = Number(sk & 0xFFFFFFFFn) >>> 0;
 })();
 
 export function computeHash(b0, b1, kg, s) {
@@ -88,6 +93,7 @@ const ttKeyHi = new Uint32Array(TT_SIZE);
 const ttKeyLo = new Uint32Array(TT_SIZE);
 const ttScore = new Int32Array(TT_SIZE);
 const ttBestKey = new Uint32Array(TT_SIZE);
+const ttBestHop = new Uint8Array(TT_SIZE);
 const ttDepth = new Uint8Array(TT_SIZE);
 const ttFlag = new Uint8Array(TT_SIZE);
 let ttOccupied = 0;
@@ -131,6 +137,7 @@ export function clearTT() {
   ttKeyLo.fill(0);
   ttScore.fill(0);
   ttBestKey.fill(0);
+  ttBestHop.fill(0);
   ttDepth.fill(0);
   ttOccupied = 0;
 }
@@ -168,21 +175,21 @@ export function getTTStats() {
     capacity: TT_SIZE,
     occupied: ttOccupied,
     occupancyPct: (ttOccupied * 100) / TT_SIZE,
-    memoryMB: 18,
+    memoryMB: 19,
   };
 }
 
+// Matches C++ Move::key16() identically for exact move-ordering/node parity
 export function moveKey(mv) {
   if (!mv) return 0;
-  const firstHop = (mv.path && mv.path.length > 0) ? mv.path[0] : mv.dst;
-  return (((mv.cap ? 1 : 0) << 20) | (popcnt(mv.cap) << 15) | (firstHop << 10) | (mv.dst << 5) | mv.src) >>> 0;
+  return ((mv.src << 8) | mv.dst | (mv.cap ? 0x10000 : 0)) >>> 0;
 }
 
 export function lookupTTMove(b0, b1, kg, s) {
   const { hi, lo } = computeHash(b0, b1, kg, s);
   const idx = lo & TT_MASK;
   if (ttFlag[idx] !== TT_NONE && ttKeyHi[idx] === hi && ttKeyLo[idx] === lo) {
-    return { bestKey: ttBestKey[idx], depth: ttDepth[idx], flag: ttFlag[idx], score: ttScore[idx] };
+    return { bestKey: ttBestKey[idx], bestHop: ttBestHop[idx], depth: ttDepth[idx], flag: ttFlag[idx], score: ttScore[idx] };
   }
   return null;
 }
@@ -440,6 +447,7 @@ function negamaxInner(b0, b1, kg, s, hHi, hLo, depth, alpha, beta, ply) {
   ttKeyLo[idx] = hLo;
   ttScore[idx] = storeScore;
   ttBestKey[idx] = moveKey(bestMv);
+  ttBestHop[idx] = (bestMv.path && bestMv.path.length > 0) ? bestMv.path[0] : bestMv.dst;
   ttDepth[idx] = depth;
   ttFlag[idx] = storeFlag;
 
@@ -482,7 +490,8 @@ export function getRootPV(bp, rp, kings, side, depth) {
       if (seen.has(hashKey)) break;
       seen.add(hashKey);
       const legal = genMoves(b0, b1, kg, s, false);
-      const mv = legal.find(m => moveKey(m) === te.bestKey);
+      const mv = legal.find(m => moveKey(m) === te.bestKey && ((m.path && m.path.length > 0 ? m.path[0] : m.dst) === te.bestHop))
+        || legal.find(m => moveKey(m) === te.bestKey);
       if (!mv) break;
       pv.push(mv);
       ttExtended = true;
@@ -496,7 +505,8 @@ export function getRootPV(bp, rp, kings, side, depth) {
   else if (ttExtended) source = 'PV+TT';
   else if (pv.length < depth) source = 'PV/q';
 
-  return { moves: pv, triLen, ttExtended, source };
+  const extCount = Math.max(0, pv.length - depth);
+  return { moves: pv, triLen, ttExtended, extCount, source };
 }
 
 export function isSearchTimedOut() {
