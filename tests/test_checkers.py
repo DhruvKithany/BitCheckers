@@ -5,7 +5,18 @@ import subprocess
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EXE = os.path.join(ROOT, "bitcheckers.exe")
+
+
+def resolve_executable():
+    names = ("bitcheckers.exe", "bitcheckers") if os.name == "nt" else ("bitcheckers", "bitcheckers.exe")
+    for name in names:
+        candidate = os.path.join(ROOT, name)
+        if os.path.exists(candidate):
+            return candidate
+    return os.path.join(ROOT, names[0])
+
+
+EXE = resolve_executable()
 
 
 def solve(board_str, side=0, depth=6, time_ms=2000, use_pvs=1):

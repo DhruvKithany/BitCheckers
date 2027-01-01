@@ -1,5 +1,11 @@
 *.exe
+/bitcheckers
+*.o
+*.obj
 __pycache__/
 *.pyc
 build/
+.vscode/
+.idea/
+node_modules/
 .DS_Store
