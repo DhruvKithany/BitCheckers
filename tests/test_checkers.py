@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 import unittest
 
@@ -73,10 +74,98 @@ class TestBitCheckers(unittest.TestCase):
         self.assertGreaterEqual(out["score"], 99000)
 
     def test_perft_known_counts(self):
-        res = subprocess.run([EXE, "--perft", "6"], capture_output=True, text=True, check=True)
+        res = subprocess.run([EXE, "--perft", "7"], capture_output=True, text=True, check=True)
         data = json.loads(res.stdout)
         counts = [r["nodes"] for r in data["results"]]
-        self.assertEqual(counts, [7, 49, 302, 1469, 7361, 36768])
+        self.assertEqual(counts, [7, 49, 302, 1469, 7361, 36768, 179740])
+
+    def test_cpp_js_parity(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("Node.js not available on PATH")
+
+        cpp_res = subprocess.run([EXE, "--bench"], capture_output=True, text=True, check=True)
+        cpp_data = json.loads(cpp_res.stdout)
+
+        js_script = r"""
+import { searchFixed } from './visualizer/engine/checkers.js';
+
+function parseBoard(str, side) {
+  let bp = 0, rp = 0, kings = 0;
+  for (let i = 0; i < 32 && i < str.length; i++) {
+    const m = (1 << i) >>> 0;
+    const ch = str[i];
+    if (ch === 'b') bp = (bp | m) >>> 0;
+    else if (ch === 'B') { bp = (bp | m) >>> 0; kings = (kings | m) >>> 0; }
+    else if (ch === 'r') rp = (rp | m) >>> 0;
+    else if (ch === 'R') { rp = (rp | m) >>> 0; kings = (kings | m) >>> 0; }
+  }
+  return { bp, rp, kings, side };
+}
+
+const cases = [
+  { case: 'opening_d8', board: 'rrrrrrrrrrrr........bbbbbbbbbbbb', side: 0, depth: 8 },
+  { case: 'midgame_d9', board: '.rr.r.r.r..b..r..b..b.b..b.b.b..', side: 0, depth: 9 },
+  { case: 'endgame_d12', board: '....R.......B....r......b.......', side: 0, depth: 12 },
+];
+
+const results = cases.map(c => {
+  const b = parseBoard(c.board, c.side);
+  const pvs = searchFixed(b.bp, b.rp, b.kings, b.side, c.depth, { clearTT: true, usePvs: true, timeLimitMs: 0 });
+  const ab = searchFixed(b.bp, b.rp, b.kings, b.side, c.depth, { clearTT: true, usePvs: false, timeLimitMs: 0 });
+  return {
+    case: c.case,
+    depth: pvs.depth,
+    nodes: pvs.nodes,
+    qnodes: pvs.qnodes,
+    tt_probes: pvs.ttProbes,
+    tt_order_hits: pvs.ttOrderHits,
+    tt_hits: pvs.ttHits,
+    tt_cutoffs: pvs.ttCutoffs,
+    tt_occupied: pvs.tt.occupied,
+    cutoffs: pvs.cutoffs,
+    pvs_researches: pvs.pvsResearches,
+    score: pvs.score,
+    ab_nodes: ab.nodes,
+    ab_score: ab.score,
+  };
+});
+console.log(JSON.stringify(results));
+"""
+        js_res = subprocess.run(
+            [node, "--input-type=module", "-e", js_script],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        js_rows = {r["case"]: r for r in json.loads(js_res.stdout.strip())}
+
+        fields = (
+            "depth",
+            "nodes",
+            "qnodes",
+            "tt_probes",
+            "tt_order_hits",
+            "tt_hits",
+            "tt_cutoffs",
+            "tt_occupied",
+            "cutoffs",
+            "pvs_researches",
+            "score",
+            "ab_nodes",
+            "ab_score",
+        )
+        for cpp_row in cpp_data["results"]:
+            name = cpp_row["case"]
+            self.assertIn(name, js_rows)
+            js_row = js_rows[name]
+            for f in fields:
+                self.assertEqual(
+                    js_row[f],
+                    cpp_row[f],
+                    f"{name} mismatch on {f}: JS={js_row[f]} vs C++={cpp_row[f]}",
+                )
 
     def test_bench_pvs_ab_score_parity(self):
         res = subprocess.run([EXE, "--bench"], capture_output=True, text=True, check=True)

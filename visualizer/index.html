@@ -883,7 +883,7 @@
             </div>
           </details>
 
-          <p class="tt-oneline" id="tt-oneline">1M direct-mapped TT (always-replace, ~19 MB) · 0 occupied (0.0%)</p>
+          <p class="tt-oneline" id="tt-oneline">1M direct-mapped TT (always-replace, 19 MiB) · 0 occupied (0.0%)</p>
 
           <div class="spark-wrap">
             <div class="spark-head">
@@ -960,9 +960,9 @@
   <section class="bench-view" id="benchmark-view" hidden>
     <div class="verdict-block">
       <span class="eyebrow">Verdict</span>
-      <h1 class="verdict-title">PVS helps only on the tactical midgame; native 1.65M/s is not browser-reproducible.</h1>
+      <h1 class="verdict-title">PVS helps only on the tactical midgame; native NPS varies with P/E-core scheduling.</h1>
       <p class="verdict-p">
-        Principal Variation Search visits more nodes than plain Alpha-Beta on Opening (+3.6%) and Endgame (+3.2%), carried by Midgame (−9.7%) for −4.6% net across this 3-position suite (120,065 vs 125,875 nodes). Perft D1–D7 counts prove rule correctness, not speed (timings are noisy). Native C++20 figures below are from local <code>g++ -O3</code> runs.
+        With quiet-only killer/history ordering and gravity decay, Principal Variation Search visits more nodes than plain Alpha-Beta on Opening (+10.1%) and Endgame (+3.2%), offset by Midgame (−6.2%) for −0.4% net across this 3-position suite (119,277 vs 119,708 nodes). Perft D1–D7 counts prove rule correctness, not speed (timings are noisy). Native C++20 figures below are from local <code>g++ -O3</code> runs and are not directly browser-reproducible.
       </p>
     </div>
 
@@ -1018,18 +1018,19 @@
     <div class="bench-sec">
       <div class="bench-sec-head">
         <h2 class="bench-h">*Reported native C++20 reference</h2>
-        <span class="bench-sub">g++ -O3 -std=c++20 -static · 1 warmup + median of 7 runs · Windows desktop</span>
+        <span class="bench-sub">g++ -O3 -std=c++20 -static · 1 warmup + median of 7 runs · Intel Core i9-12900H, Windows 11, GCC 13.2.0</span>
       </div>
+      <p class="bench-sub">Hybrid P/E-core scheduling causes substantial unpinned NPS variance (1.64M–9.73M/s observed on unpinned 0.6–41 ms benchmarks).</p>
       <div class="table-scroll">
         <table class="plain-table">
           <thead>
             <tr><th>Case</th><th>PVS nodes</th><th>AB nodes</th><th>PVS Δ</th><th>Median ms</th><th>Native NPS</th><th>TT cuts / <span style="text-transform:none;">β</span> cuts</th><th>TT occ</th></tr>
           </thead>
           <tbody>
-            <tr><td>Opening (D8)</td><td class="num-cell">41,151</td><td class="num-cell">39,733</td><td class="num-cell accent-text">+3.6%</td><td class="num-cell">30 ms</td><td class="num-cell">1.37M/s</td><td class="num-cell">904 / 9,907</td><td class="num-cell">8,791</td></tr>
-            <tr><td>Midgame (D9)</td><td class="num-cell">69,771</td><td class="num-cell">77,284</td><td class="num-cell pass-text">−9.7%</td><td class="num-cell">41 ms</td><td class="num-cell">1.71M/s</td><td class="num-cell">5,688 / 19,529</td><td class="num-cell">19,239</td></tr>
-            <tr><td>Endgame (D12)</td><td class="num-cell">9,143</td><td class="num-cell">8,858</td><td class="num-cell accent-text">+3.2%</td><td class="num-cell">2.0 ms</td><td class="num-cell">4.50M/s</td><td class="num-cell">1,561 / 2,714</td><td class="num-cell">1,788</td></tr>
-            <tr class="is-agg"><td>Aggregate</td><td class="num-cell">120,065</td><td class="num-cell">125,875</td><td class="num-cell pass-text">−4.6%</td><td class="num-cell">73 ms</td><td class="num-cell">1.65M/s</td><td class="num-cell">8,153 / 32,150</td><td class="num-cell">—</td></tr>
+            <tr><td>Opening (D8)</td><td class="num-cell">41,647</td><td class="num-cell">37,826</td><td class="num-cell accent-text">+10.1%</td><td class="num-cell">9.9 ms</td><td class="num-cell">4.23M/s</td><td class="num-cell">951 / 10,011</td><td class="num-cell">8,833</td></tr>
+            <tr><td>Midgame (D9)</td><td class="num-cell">68,690</td><td class="num-cell">73,218</td><td class="num-cell pass-text">−6.2%</td><td class="num-cell">19 ms</td><td class="num-cell">3.67M/s</td><td class="num-cell">6,151 / 19,371</td><td class="num-cell">18,389</td></tr>
+            <tr><td>Endgame (D12)</td><td class="num-cell">8,940</td><td class="num-cell">8,664</td><td class="num-cell accent-text">+3.2%</td><td class="num-cell">2.0 ms</td><td class="num-cell">4.50M/s</td><td class="num-cell">1,550 / 2,655</td><td class="num-cell">1,709</td></tr>
+            <tr class="is-agg"><td>Aggregate</td><td class="num-cell">119,277</td><td class="num-cell">119,708</td><td class="num-cell pass-text">−0.4%</td><td class="num-cell">31 ms</td><td class="num-cell">3.90M/s</td><td class="num-cell">8,652 / 32,037</td><td class="num-cell">—</td></tr>
           </tbody>
         </table>
       </div>

@@ -20,7 +20,7 @@ export const WIN_SCORE = 100000;
 export const INF = 1000000;
 export const MAX_PLY = 64;
 
-export const TT_SIZE = 1 << 20; // 1,048,576 entries (~18 MB TypedArrays)
+export const TT_SIZE = 1 << 20; // 1,048,576 entries (19 MiB TypedArrays: 19 B × 1,048,576 = 19,922,944 B)
 export const TT_MASK = TT_SIZE - 1;
 export const TT_NONE = 0;
 export const TT_EXACT = 1;
@@ -420,14 +420,19 @@ function negamaxInner(b0, b1, kg, s, hHi, hLo, depth, alpha, beta, ply) {
         }
         if (alpha >= beta) {
           stats.cutoffs++;
-          if (ply < MAX_PLY) {
-            const mk = moveKey(mv);
-            if (mk !== killers0[ply]) {
-              killers1[ply] = killers0[ply];
-              killers0[ply] = mk;
+          if (!mv.cap) {
+            if (ply < MAX_PLY) {
+              const mk = moveKey(mv);
+              if (mk !== killers0[ply]) {
+                killers1[ply] = killers0[ply];
+                killers0[ply] = mk;
+              }
             }
+            const MAX_HISTORY = 16384;
+            const bonus = depth * depth;
+            const h = historyTbl[s][mv.src][mv.dst];
+            historyTbl[s][mv.src][mv.dst] = h + bonus - Math.trunc((h * bonus) / MAX_HISTORY);
           }
-          historyTbl[s][mv.src][mv.dst] += depth * depth;
           break;
         }
       }

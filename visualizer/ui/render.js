@@ -2,10 +2,10 @@ import { J_DST, J_MID, computeHash, genMoves, popcnt, rcToSq, sqCol, sqRow } fro
 import { formatMoveNotation } from '../state.js';
 
 const NATIVE_REF_NPS = {
-  opening_d8: 1374045,
-  midgame_d9: 1708830,
-  endgame_d12: 4499951,
-  aggregate: 1649011,
+  opening_d8: 4227478,
+  midgame_d9: 3670279,
+  endgame_d12: 4503551,
+  aggregate: 3904091,
 };
 
 function makeCrownSVG() {
@@ -642,8 +642,8 @@ export function render(state, dom) {
   const ttS = state.ttStats;
   const occPct = ttS.occupancyPct < 0.1 && ttS.occupied > 0 ? '<0.1' : ttS.occupancyPct.toFixed(1);
   dom.ttOneLine.textContent = state.ttClearedByBench
-    ? `1M direct-mapped TT (always-replace, ~19 MB) · cleared by benchmark (0 occupied)`
-    : `1M direct-mapped TT (always-replace, ~19 MB) · ${ttS.occupied.toLocaleString()} occupied (${occPct}%)`;
+    ? `1M direct-mapped TT (always-replace, 19 MiB) · cleared by benchmark (0 occupied)`
+    : `1M direct-mapped TT (always-replace, 19 MiB) · ${ttS.occupied.toLocaleString()} occupied (${occPct}%)`;
   dom.ttOneLine.classList.toggle('accent-text', Boolean(state.ttClearedByBench));
 
   // Eval history SVG (truncated to live state.history — zero future leak!)

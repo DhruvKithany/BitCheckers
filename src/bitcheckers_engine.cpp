@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <chrono>
 #include <cstdint>
 #include <cstring>
@@ -174,7 +175,7 @@ struct Board {
         hash ^= ZOBRIST.piece[my_base + (becomes_king ? 1 : 0)][mv.dst];
         uint32_t cm = mv.captured_mask;
         while (cm) {
-            int csq = __builtin_ctz(cm);
+            int csq = std::countr_zero(cm);
             cm &= (cm - 1);
             bool cking = (kings & (1u << csq)) != 0;
             hash ^= ZOBRIST.piece[opp_base + (cking ? 1 : 0)][csq];
@@ -261,7 +262,7 @@ struct Board {
         uint32_t m = mine;
         uint8_t path_buf[12]{};
         while (m) {
-            int sq = __builtin_ctz(m);
+            int sq = std::countr_zero(m);
             m &= (m - 1);
             bool is_king = (kings & (1u << sq)) != 0;
             uint32_t occ_wo = occ & ~(1u << sq);
@@ -273,7 +274,7 @@ struct Board {
         // 2. Quiet slides
         m = mine;
         while (m) {
-            int sq = __builtin_ctz(m);
+            int sq = std::countr_zero(m);
             m &= (m - 1);
             bool is_king = (kings & (1u << sq)) != 0;
             const int d_start = (is_king || side == 0) ? 0 : 2;
@@ -298,12 +299,12 @@ struct Board {
         const uint32_t r_men = rp & ~kings;
         const uint32_t r_kng = rp & kings;
 
-        int b_score = __builtin_popcount(b_men) * 100 + __builtin_popcount(b_kng) * 165;
-        int r_score = __builtin_popcount(r_men) * 100 + __builtin_popcount(r_kng) * 165;
+        int b_score = std::popcount(b_men) * 100 + std::popcount(b_kng) * 165;
+        int r_score = std::popcount(r_men) * 100 + std::popcount(r_kng) * 165;
 
         uint32_t m = bp;
         while (m) {
-            int sq = __builtin_ctz(m);
+            int sq = std::countr_zero(m);
             m &= (m - 1);
             b_score += POS_WEIGHTS[sq];
             if (!(kings & (1u << sq))) b_score += (7 - sq_row(sq)) * 3; // advancement
@@ -311,7 +312,7 @@ struct Board {
 
         m = rp;
         while (m) {
-            int sq = __builtin_ctz(m);
+            int sq = std::countr_zero(m);
             m &= (m - 1);
             r_score += POS_WEIGHTS[sq];
             if (!(kings & (1u << sq))) r_score += sq_row(sq) * 3; // advancement
@@ -360,7 +361,7 @@ public:
     int score_move(const Board& b, const Move& mv, uint32_t tt_key, int ply) const {
         if (mv.key16() == tt_key) return 10000000;
         int s = 0;
-        if (mv.captured_mask) s += 5000000 + __builtin_popcount(mv.captured_mask) * 100000;
+        if (mv.captured_mask) s += 5000000 + std::popcount(mv.captured_mask) * 100000;
         if (mv.promotes) s += 2000000;
         if (mv.key16() == killers[ply][0]) s += 1000000;
         else if (mv.key16() == killers[ply][1]) s += 900000;
@@ -487,12 +488,19 @@ public:
                     alpha = val;
                     if (alpha >= beta) {
                         ++stats.beta_cutoffs;
-                        uint32_t mk = mv.key16();
-                        if (mk != killers[ply][0]) {
-                            killers[ply][1] = killers[ply][0];
-                            killers[ply][0] = mk;
+                        if (!mv.captured_mask) {
+                            if (ply < MAX_PLY) {
+                                uint32_t mk = mv.key16();
+                                if (mk != killers[ply][0]) {
+                                    killers[ply][1] = killers[ply][0];
+                                    killers[ply][0] = mk;
+                                }
+                            }
+                            constexpr int MAX_HISTORY = 16384;
+                            int bonus = depth * depth;
+                            int& h = history[b.side][mv.src][mv.dst];
+                            h += bonus - (h * bonus) / MAX_HISTORY;
                         }
-                        history[b.side][mv.src][mv.dst] += depth * depth;
                         break;
                     }
                 }
@@ -716,7 +724,7 @@ int main(int argc, char** argv) {
         double nps = (engine.stats.elapsed_ms > 0.0) ? (engine.stats.nodes * 1000.0 / engine.stats.elapsed_ms) : 0.0;
         std::cout << "{\"src\":" << static_cast<int>(mv.src)
                   << ",\"dst\":" << static_cast<int>(mv.dst)
-                  << ",\"captured\":" << __builtin_popcount(mv.captured_mask)
+                  << ",\"captured\":" << std::popcount(mv.captured_mask)
                   << ",\"promotes\":" << (mv.promotes ? "true" : "false")
                   << ",\"score\":" << score
                   << ",\"depth\":" << engine.stats.max_depth_reached

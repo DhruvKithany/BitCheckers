@@ -29,9 +29,9 @@ function parseBoard32(str, side) {
 }
 
 const BENCH_SUITE = [
-  { name: 'Opening', caseId: 'opening_d8', board: 'rrrrrrrrrrrr........bbbbbbbbbbbb', side: 0, depth: 8, nativeNodes: 41151 },
-  { name: 'Midgame tactical', caseId: 'midgame_d9', board: '.rr.r.r.r..b..r..b..b.b..b.b.b..', side: 0, depth: 9, nativeNodes: 69771 },
-  { name: 'Endgame', caseId: 'endgame_d12', board: '....R.......B....r......b.......', side: 0, depth: 12, nativeNodes: 9143 },
+  { name: 'Opening', caseId: 'opening_d8', board: 'rrrrrrrrrrrr........bbbbbbbbbbbb', side: 0, depth: 8, nativeNodes: 41647 },
+  { name: 'Midgame tactical', caseId: 'midgame_d9', board: '.rr.r.r.r..b..r..b..b.b..b.b.b..', side: 0, depth: 9, nativeNodes: 68690 },
+  { name: 'Endgame', caseId: 'endgame_d12', board: '....R.......B....r......b.......', side: 0, depth: 12, nativeNodes: 8940 },
 ];
 
 const KNOWN_PERFT = [
