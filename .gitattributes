@@ -1,0 +1,8 @@
+# GitHub language statistics should reflect the engine, not the browser shell.
+visualizer/** linguist-detectable=false
+docs/** linguist-documentation
+*.html linguist-detectable=false
+*.css linguist-detectable=false
+
+
+
