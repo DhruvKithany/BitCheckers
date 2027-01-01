@@ -299,7 +299,7 @@ function renderBenchmarkPanel(state, dom) {
   }
 
   if (!b.data) {
-    dom.benchSummary.textContent = '1 warmup + median of 5 timed runs · cold 1,048,576-slot TT per run · clears TT on finish.';
+    dom.benchSummary.textContent = '1 warmup + median of 5 timed runs · cold 1,048,576-slot TT per run · client CPU dependent · clears TT on finish.';
     dom.benchBody.innerHTML = '<tr><td colspan="8" class="muted-cell">Not run yet — click Run browser benchmark to measure this browser.</td></tr>';
     dom.benchTtBody.innerHTML = '<tr><td colspan="8" class="muted-cell">Run benchmark to populate live browser TT counters.</td></tr>';
   } else {
@@ -581,6 +581,13 @@ export function render(state, dom) {
     (t.usePvs !== undefined && t.usePvs !== state.usePvs)
   );
 
+  const moverLabel = side === 0 ? 'Red' : 'Black';
+  const sideToMoveLabel = side === 0 ? 'Black' : 'Red';
+  if (dom.heroBestLabel) {
+    if (t.evalKind === 'search' && hasSearch) dom.heroBestLabel.textContent = `Last engine move (${moverLabel})`;
+    else if (t.evalKind === 'analysis' && hasSearch) dom.heroBestLabel.textContent = `Best move (${sideToMoveLabel})`;
+    else dom.heroBestLabel.textContent = 'Position eval';
+  }
   dom.heroBestMove.textContent = headlineMove;
   dom.heroBestScore.textContent = scoreTxt;
   dom.heroBestScore.classList.toggle('accent-text', scoreCp < 0);

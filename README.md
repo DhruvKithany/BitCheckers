@@ -1,9 +1,7 @@
 # BitCheckers
 
-[![CI](https://github.com/DhruvKithany/BitCheckers/actions/workflows/ci.yml/badge.svg)](https://github.com/DhruvKithany/BitCheckers/actions/workflows/ci.yml)
-
 A deterministic English Draughts (8x8 checkers) engine in portable C++20,
-with an exact JavaScript port running in a Web Worker browser lab.
+with an exact hand-written JavaScript port running in a Web Worker browser lab.
 All 32 playable dark squares are packed into three `uint32_t` bitmasks.
 Evaluation is handcrafted. There are no ML weights anywhere in this repo.
 
@@ -11,7 +9,9 @@ Evaluation is handcrafted. There are no ML weights anywhere in this repo.
 
 ![BitCheckers board](docs/assets/bitcheckers_preview.png)
 
-*Board preview: last move 11-15 highlighted, Black on 18 highlighted for mandatory capture 18x11.*
+*Reading the board: last move 11-15 is highlighted with a dashed arrow; Black on 18 has a bone inset border indicating mandatory capture 18x11.*
+
+[![CI](https://github.com/DhruvKithany/BitCheckers/actions/workflows/ci.yml/badge.svg)](https://github.com/DhruvKithany/BitCheckers/actions/workflows/ci.yml)
 
 ## Highlights
 
@@ -20,7 +20,7 @@ Evaluation is handcrafted. There are no ML weights anywhere in this repo.
 - 1,048,576 entry transposition table keyed by incremental 64-bit SplitMix64 Zobrist hashing
 - Exact C++/JS parity: identical node counts, scores, and TT counters across the native binary and the browser Worker, checked by tests
 - Perft verified move generation, depths 1 to 7, in both runtimes
-- Zero dependencies: standard library C++20 (`<bit>`), vanilla ES modules, no WASM
+- Zero dependencies: standard library C++20 (`<bit>`), vanilla ES modules, no CDN scripts, no npm, no bundler, no WASM
 
 ## Rules and search
 
@@ -150,6 +150,8 @@ visualizer/ui/render.js       # Board, eval bar, PV chips, bits inspector, table
 - Quiescence search does not probe the TT and searches captures in generation order.
 - No endgame tablebases, aspiration windows, late move reductions, or null move pruning.
 - Move generation is table driven bit-scan, not branchless parallel shifts.
+- `MoveList` uses a fixed stack buffer of 64 entries (`assert(count < 64)` in debug builds).
+- `key16()` is actually 17 bits wide (bits 0..16 including the capture flag) and does not distinguish distinct multi-jump paths sharing `(src, dst)` (JS adds a 1-byte `ttBestHop` for PV reconstruction).
 - Benchmarks are short and unpinned, so nodes/sec swings widely on hybrid CPUs.
 
 *(Note: `visualizer/index.html` is ~80 KB / ~1,984 lines with inline CSS and controller code. It is intentionally kept unsplit in this zero-dependency setup; splitting can wait if the lab grows.)*

@@ -1,6 +1,6 @@
-// BitCheckers — High-Performance 32-Square Bitboard Search Engine for English Draughts
+// BitCheckers: 32-Square Bitboard Search Engine for English Draughts
 // Implements:
-//   - Chinook-style 32-bit bitboard representation (bp, rp, kings as uint32_t)
+//   - 32-bit bitboard representation (bp, rp, kings as uint32_t)
 //   - Full English Draughts rules: mandatory captures, recursive multi-jump chains, king promotion
 //   - Iterative Deepening + Negamax + Principal Variation Search (PVS) + Capture Quiescence
 //   - 64-bit Zobrist Hashing + 1M-entry Transposition Table (Exact/Lower/Upper)
@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cassert>
 #include <chrono>
 #include <cstdint>
 #include <cstring>
@@ -77,6 +78,7 @@ struct Move {
     uint8_t path[12]{};         // intermediate/final squares for UI/display
     bool promotes = false;
 
+    // 17-bit move key: (src << 8) | dst | (capture flag at bit 16).
     uint32_t key16() const {
         return (static_cast<uint32_t>(src) << 8) | dst | (captured_mask ? 0x10000u : 0u);
     }
@@ -87,7 +89,10 @@ struct MoveList {
     int count = 0;
 
     void clear() { count = 0; }
-    void push_back(const Move& m) { if (count < 64) data[count++] = m; }
+    void push_back(const Move& m) {
+        assert(count < 64 && "MoveList capacity (64) exceeded");
+        if (count < 64) data[count++] = m;
+    }
     bool empty() const { return count == 0; }
     size_t size() const { return static_cast<size_t>(count); }
     Move& operator[](size_t i) { return data[i]; }
@@ -411,6 +416,9 @@ public:
 
         if (depth <= 0) {
             return quiescence(b, alpha, beta, ply);
+        }
+        if (ply >= MAX_PLY - 1) {
+            return b.evaluate();
         }
         ++stats.nodes;
 

@@ -179,7 +179,8 @@ export function getTTStats() {
   };
 }
 
-// Matches C++ Move::key16() identically for exact move-ordering/node parity
+// 17-bit move key: (src << 8) | dst | (capture flag at bit 16).
+// Matches C++ Move::key16() identically for exact move-ordering/node parity.
 export function moveKey(mv) {
   if (!mv) return 0;
   return ((mv.src << 8) | mv.dst | (mv.cap ? 0x10000 : 0)) >>> 0;
@@ -336,6 +337,7 @@ function negamaxInner(b0, b1, kg, s, hHi, hLo, depth, alpha, beta, ply) {
     return mine ? (WIN_SCORE - ply) : -(WIN_SCORE - ply);
   }
   if (depth <= 0) return quiescence(b0, b1, kg, s, alpha, beta, ply);
+  if (ply >= MAX_PLY - 1) return evaluate(b0, b1, kg, s);
   stats.nodes++;
 
   const idx = hLo & TT_MASK;
